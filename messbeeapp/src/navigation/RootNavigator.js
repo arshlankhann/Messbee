@@ -14,8 +14,48 @@ import TemplateSelectionScreen from '../screens/main/TemplateSelectionScreen';
 import BotMenuScreen from '../screens/main/BotMenuScreen';
 import CrmPipelineScreen from '../screens/main/CrmPipelineScreen';
 import LabelsScreen from '../screens/main/LabelsScreen';
+import LabelDetailsScreen from '../screens/main/LabelDetailsScreen';
+import EditLabelScreen from '../screens/main/EditLabelScreen';
+import AddLabelScreen from '../screens/main/AddLabelScreen';
+import AddContactScreen from '../screens/main/AddContactScreen';
 import TemplatesScreen from '../screens/main/TemplatesScreen';
 import BroadcastCampaignsScreen from '../screens/main/BroadcastCampaignsScreen';
+import SettingsScreen from '../screens/main/SettingsScreen';
+import BusinessProfileScreen from '../screens/main/BusinessProfileScreen';
+import PersonalInfoScreen from '../screens/main/PersonalInfoScreen';
+import ApiManagementScreen from '../screens/main/ApiManagementScreen';
+import SecuritySettingsScreen from '../screens/main/SecuritySettingsScreen';
+import NotificationsSettingsScreen from '../screens/main/NotificationsSettingsScreen';
+import CustomFieldsScreen from '../screens/main/CustomFieldsScreen';
+import CreateCustomFieldScreen from '../screens/main/CreateCustomFieldScreen';
+import EditCustomFieldScreen from '../screens/main/EditCustomFieldScreen';
+import QuickRepliesScreen from '../screens/main/QuickRepliesScreen';
+import AddQuickReplyScreen from '../screens/main/AddQuickReplyScreen';
+import EditQuickReplyScreen from '../screens/main/EditQuickReplyScreen';
+import StatusScreen from '../screens/main/StatusScreen';
+import AnalyticsOverviewScreen from '../screens/analytics/AnalyticsOverviewScreen';
+import ConversationalAnalyticsScreen from '../screens/analytics/ConversationalAnalyticsScreen';
+import MessageAnalyticsScreen from '../screens/analytics/MessageAnalyticsScreen';
+import TemplateAnalyticsScreen from '../screens/analytics/TemplateAnalyticsScreen';
+import CampaignAnalyticsScreen from '../screens/analytics/CampaignAnalyticsScreen';
+import TemplateVariablesScreen from '../screens/main/TemplateVariablesScreen';
+import ConfirmSendTemplateScreen from '../screens/main/ConfirmSendTemplateScreen';
+import TemplateSuccessScreen from '../screens/main/TemplateSuccessScreen';
+import ContactProfileScreen from '../screens/main/ContactProfileScreen';
+import EditContactProfileScreen from '../screens/main/EditContactProfileScreen';
+import ContactFullHistoryScreen from '../screens/main/ContactFullHistoryScreen';
+import ManageLabelsModal from '../screens/main/ManageLabelsModal';
+import UpdateLeadStatusModal from '../screens/main/UpdateLeadStatusModal';
+import ArchivedChatsScreen from '../screens/main/ArchivedChatsScreen';
+import WhatsAppConfigScreen from '../screens/whatsappConfig/WhatsAppConfigScreen';
+import ConnectionHealthScreen from '../screens/whatsappConfig/ConnectionHealthScreen';
+import ApiCredentialsScreen from '../screens/whatsappConfig/ApiCredentialsScreen';
+import WebhookSettingsScreen from '../screens/whatsappConfig/WebhookSettingsScreen';
+import SubscribedEventsScreen from '../screens/whatsappConfig/SubscribedEventsScreen';
+import PhoneNumberStatusScreen from '../screens/whatsappConfig/PhoneNumberStatusScreen';
+import WhatsAppTwoStepScreen from '../screens/whatsappConfig/WhatsAppTwoStepScreen';
+import WhatsAppDisconnectedScreen from '../screens/whatsappConfig/WhatsAppDisconnectedScreen';
+import ReconnectWhatsAppScreen from '../screens/whatsappConfig/ReconnectWhatsAppScreen';
 
 const Stack = createStackNavigator();
 
@@ -44,12 +84,52 @@ export default function RootNavigator() {
         <Stack.Screen name="MainTabs" component={BottomTabNavigator} />
         <Stack.Screen name="ChatDetail" component={ChatDetailScreen} />
         <Stack.Screen name="ContactCRM" component={ContactCrmScreen} />
+        <Stack.Screen name="AddContact" component={AddContactScreen} />
         <Stack.Screen name="TemplateSelection" component={TemplateSelectionScreen} />
         <Stack.Screen name="BotMenu" component={BotMenuScreen} />
         <Stack.Screen name="CrmPipeline" component={CrmPipelineScreen} />
         <Stack.Screen name="Labels" component={LabelsScreen} />
+        <Stack.Screen name="LabelDetails" component={LabelDetailsScreen} />
+        <Stack.Screen name="EditLabel" component={EditLabelScreen} />
+        <Stack.Screen name="AddLabel" component={AddLabelScreen} />
+        <Stack.Screen name="CustomFields" component={CustomFieldsScreen} />
+        <Stack.Screen name="CreateCustomField" component={CreateCustomFieldScreen} />
+        <Stack.Screen name="EditCustomField" component={EditCustomFieldScreen} />
+        <Stack.Screen name="QuickReplies" component={QuickRepliesScreen} />
+        <Stack.Screen name="AddQuickReply" component={AddQuickReplyScreen} />
+        <Stack.Screen name="EditQuickReply" component={EditQuickReplyScreen} />
+        <Stack.Screen name="StatusScreen" component={StatusScreen} />
         <Stack.Screen name="Templates" component={TemplatesScreen} />
         <Stack.Screen name="BroadcastCampaigns" component={BroadcastCampaignsScreen} />
+        <Stack.Screen name="Settings" component={SettingsScreen} />
+        <Stack.Screen name="BusinessProfile" component={BusinessProfileScreen} />
+        <Stack.Screen name="PersonalInfo" component={PersonalInfoScreen} />
+        <Stack.Screen name="ApiManagement" component={ApiManagementScreen} />
+        <Stack.Screen name="SecuritySettings" component={SecuritySettingsScreen} />
+        <Stack.Screen name="NotificationsSettings" component={NotificationsSettingsScreen} />
+        <Stack.Screen name="AnalyticsOverview" component={AnalyticsOverviewScreen} />
+        <Stack.Screen name="ConversationalAnalytics" component={ConversationalAnalyticsScreen} />
+        <Stack.Screen name="MessageAnalytics" component={MessageAnalyticsScreen} />
+        <Stack.Screen name="TemplateAnalytics" component={TemplateAnalyticsScreen} />
+        <Stack.Screen name="CampaignAnalytics" component={CampaignAnalyticsScreen} />
+        <Stack.Screen name="TemplateVariables" component={TemplateVariablesScreen} />
+        <Stack.Screen name="ConfirmSendTemplate" component={ConfirmSendTemplateScreen} />
+        <Stack.Screen name="TemplateSuccess" component={TemplateSuccessScreen} />
+        <Stack.Screen name="ContactProfile" component={ContactProfileScreen} />
+        <Stack.Screen name="EditContactProfile" component={EditContactProfileScreen} />
+        <Stack.Screen name="ContactFullHistory" component={ContactFullHistoryScreen} />
+        <Stack.Screen name="ManageLabelsModal" component={ManageLabelsModal} />
+        <Stack.Screen name="UpdateLeadStatus" component={UpdateLeadStatusModal} />
+        <Stack.Screen name="ArchivedChats" component={ArchivedChatsScreen} />
+        <Stack.Screen name="WhatsAppConfig" component={WhatsAppConfigScreen} />
+        <Stack.Screen name="ConnectionHealth" component={ConnectionHealthScreen} />
+        <Stack.Screen name="ApiCredentials" component={ApiCredentialsScreen} />
+        <Stack.Screen name="WebhookSettings" component={WebhookSettingsScreen} />
+        <Stack.Screen name="SubscribedEvents" component={SubscribedEventsScreen} />
+        <Stack.Screen name="PhoneNumberStatus" component={PhoneNumberStatusScreen} />
+        <Stack.Screen name="WhatsAppTwoStep" component={WhatsAppTwoStepScreen} />
+        <Stack.Screen name="WhatsAppDisconnected" component={WhatsAppDisconnectedScreen} />
+        <Stack.Screen name="ReconnectWhatsApp" component={ReconnectWhatsAppScreen} />
       </Stack.Navigator>
     </NavigationContainer>
   );

@@ -1,236 +1,300 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import {
   View,
   Text,
   StyleSheet,
   ScrollView,
-  TextInput,
   TouchableOpacity,
   SafeAreaView,
   Platform,
   Image,
+  Dimensions,
+  ActivityIndicator,
+  RefreshControl,
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
-import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
-import { LinearGradient } from 'expo-linear-gradient';
-import { COLORS } from '../../constants/colors';
+import { Ionicons } from '@expo/vector-icons';
+import {
+  authService,
+  contactService,
+  chatService,
+  campaignService,
+} from '../../services/api';
 
-const PEOPLE = [
-  { id: '1', name: 'Kunal', initials: 'K', color: '#3B82F6', avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150' },
-  { id: '2', name: 'Vinay', initials: 'V', color: '#10B981', avatar: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=150' },
-  { id: '3', name: 'Vaani', initials: 'V', color: '#EC4899', avatar: 'https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=150' },
-  { id: '4', name: 'Ranjit', initials: 'R', color: '#F59E0B', avatar: 'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=150' },
+const { width } = Dimensions.get('window');
+
+const AVATAR_PALETTE = [
+  { bg: '#FED7AA', text: '#C2410C' },
+  { bg: '#BFDBFE', text: '#1D4ED8' },
+  { bg: '#E9D5FF', text: '#7E22CE' },
+  { bg: '#BBF7D0', text: '#15803D' },
+  { bg: '#FECDD3', text: '#BE123C' },
+  { bg: '#FEF08A', text: '#A16207' },
 ];
 
-const RECENT_CHATS = [
-  {
-    id: '1',
-    name: 'Rahul Sharma',
-    initials: 'RS',
-    color: '#FB923C',
-    lastMessage: 'Can you share the product details?',
-    time: '10:42',
-    unread: 1,
-    online: true,
-  },
-  {
-    id: '2',
-    name: 'Priya Verma',
-    initials: 'PV',
-    color: '#60A5FA',
-    lastMessage: 'Thank you for your help!',
-    time: '9:15',
-    unread: 0,
-    online: false,
-  },
-  {
-    id: '3',
-    name: 'Amit Kumar',
-    initials: 'AK',
-    color: '#A78BFA',
-    lastMessage: 'Please send me the pricing.',
-    time: 'Yesterday',
-    unread: 2,
-    online: false,
-  },
-];
+const getInitials = (name = '') => {
+  const parts = String(name).trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return 'MB';
+  if (parts.length === 1) return parts[0].substring(0, 2).toUpperCase();
+  return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+};
 
 export default function HomeScreen({ navigation }) {
   const [activeFilter, setActiveFilter] = useState('unread');
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [currentUser, setCurrentUser] = useState(null);
+  const [contacts, setContacts] = useState([]);
+  const [chats, setChats] = useState([]);
+  const [campaigns, setCampaigns] = useState([]);
+
+  const loadData = useCallback(async () => {
+    try {
+      const [userData, contactsData, chatsData, campaignsData] = await Promise.all([
+        authService.getCurrentUser().catch(() => null),
+        contactService.getContacts().catch(() => []),
+        chatService.getChats().catch(() => []),
+        campaignService.getCampaigns().catch(() => []),
+      ]);
+
+      if (userData) {
+        setCurrentUser(userData?.data || userData?.user || userData);
+      }
+      setContacts(Array.isArray(contactsData) ? contactsData : []);
+      setChats(Array.isArray(chatsData) ? chatsData : []);
+      setCampaigns(Array.isArray(campaignsData) ? campaignsData : []);
+    } catch (err) {
+      console.warn('HomeScreen loadData error:', err.message);
+    } finally {
+      setLoading(false);
+      setRefreshing(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadData();
+    const unsubscribe = navigation.addListener('focus', () => {
+      loadData();
+    });
+    return unsubscribe;
+  }, [navigation, loadData]);
+
+  const onRefresh = () => {
+    setRefreshing(true);
+    loadData();
+  };
+
+  // Filter chats based on activeFilter
+  const filteredChats = useMemo(() => {
+    if (activeFilter === 'unread') {
+      const unreadList = chats.filter((c) => (c.unreadCount || c.unread || 0) > 0);
+      return unreadList.length > 0 ? unreadList : chats;
+    }
+    if (activeFilter === 'followups') {
+      return chats.filter((c) =>
+        (c.labels || []).some((l) =>
+          typeof l === 'string'
+            ? l.toLowerCase().includes('follow')
+            : (l.name || '').toLowerCase().includes('follow')
+        )
+      );
+    }
+    if (activeFilter === 'campaigns') {
+      return chats.filter((c) => c.source === 'campaign' || c.campaignId);
+    }
+    return chats;
+  }, [chats, activeFilter]);
+
+  const userInitials = useMemo(() => {
+    return getInitials(currentUser?.name || currentUser?.fullName || 'Admin User');
+  }, [currentUser]);
 
   return (
     <SafeAreaView style={styles.container}>
       <StatusBar style="dark" />
 
-      {/* Top App Header */}
+      {/* Top Header Bar */}
       <View style={styles.header}>
-        {/* Logo */}
-        <View style={styles.logoBox}>
-          <Ionicons name="chatbubbles" size={24} color={COLORS.primary} />
-        </View>
-
-        {/* Search Bar */}
-        <View style={styles.searchContainer}>
-          <Ionicons name="search" size={18} color="#9CA3AF" style={styles.searchIcon} />
-          <TextInput
-            placeholder="Search chats or contacts"
-            placeholderTextColor="#9CA3AF"
-            style={styles.searchInput}
+        <View style={styles.logoRow}>
+          <Image
+            source={require('../../../assets/logo-with-name.png')}
+            style={styles.headerLogoImage}
+            resizeMode="contain"
           />
         </View>
 
-        {/* Profile Avatar Button */}
-        <TouchableOpacity
-          style={styles.profileBtn}
-          onPress={() => navigation.navigate('You')}
-          activeOpacity={0.8}
-        >
-          <Ionicons name="person-outline" size={20} color="#4B5563" />
-        </TouchableOpacity>
+        <View style={styles.headerRightActions}>
+          <TouchableOpacity
+            style={styles.searchPill}
+            onPress={() => navigation.navigate('Chats')}
+            activeOpacity={0.8}
+          >
+            <Ionicons name="search" size={15} color="#6B7280" />
+            <Text style={styles.searchText}>Search</Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={styles.profileCircle}
+            onPress={() => navigation.navigate('You')}
+            activeOpacity={0.8}
+          >
+            <Text style={styles.profileInitialsText}>{userInitials}</Text>
+          </TouchableOpacity>
+        </View>
       </View>
 
       <ScrollView
         showsVerticalScrollIndicator={false}
         contentContainerStyle={styles.scrollContent}
+        refreshControl={
+          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={['#00B67A']} />
+        }
       >
-        {/* Hero Banner */}
+        {/* Top Hero Banner */}
         <View style={styles.bannerContainer}>
-          <LinearGradient
-            colors={['#E6F9F0', '#DCFCE7']}
-            start={{ x: 0, y: 0 }}
-            end={{ x: 1, y: 1 }}
-            style={styles.bannerGradient}
-          >
-            <View style={styles.bannerGraphic}>
-              <View style={styles.bannerIconBadge}>
-                <Ionicons name="storefront" size={32} color={COLORS.primaryDark} />
-              </View>
-              <View style={styles.bannerPhoneBadge}>
-                <Ionicons name="phone-portrait-outline" size={20} color={COLORS.primary} />
-              </View>
-            </View>
-            <Text style={styles.bannerText}>
-              Your business conversations, <Text style={styles.bannerBold}>all in one place.</Text>
-            </Text>
-          </LinearGradient>
+          <Image
+            source={require('../../../assets/home_hero_banner.png')}
+            style={styles.bannerImage}
+            resizeMode="contain"
+          />
         </View>
 
-        {/* 4 Quick Action Cards */}
+        {/* 4 Quick Action Tiles */}
         <View style={styles.quickActionsGrid}>
+          {/* New Chat */}
           <TouchableOpacity
-            style={styles.actionCard}
+            style={styles.quickActionItem}
             onPress={() => navigation.navigate('Chats')}
             activeOpacity={0.7}
           >
-            <View style={styles.actionIconBox}>
-              <Ionicons name="chatbubble-ellipses" size={22} color={COLORS.primaryDark} />
+            <View style={styles.quickActionTile}>
+              <Ionicons name="chatbubble-ellipses-outline" size={24} color="#00B67A" />
             </View>
-            <Text style={styles.actionLabel}>New Chat</Text>
+            <Text style={styles.quickActionLabel}>New Chat</Text>
           </TouchableOpacity>
 
+          {/* Contacts */}
           <TouchableOpacity
-            style={styles.actionCard}
+            style={styles.quickActionItem}
             onPress={() => navigation.navigate('Contacts')}
             activeOpacity={0.7}
           >
-            <View style={styles.actionIconBox}>
-              <Ionicons name="people" size={22} color={COLORS.primaryDark} />
+            <View style={styles.quickActionTile}>
+              <Ionicons name="people-outline" size={24} color="#00B67A" />
             </View>
-            <Text style={styles.actionLabel}>Contacts</Text>
+            <Text style={styles.quickActionLabel}>Contacts</Text>
           </TouchableOpacity>
 
+          {/* Quick Replies */}
           <TouchableOpacity
-            style={styles.actionCard}
-            onPress={() => navigation.navigate('Chats')}
+            style={styles.quickActionItem}
+            onPress={() => navigation.navigate('QuickReplies')}
             activeOpacity={0.7}
           >
-            <View style={styles.actionIconBox}>
-              <Ionicons name="flash" size={22} color={COLORS.primaryDark} />
+            <View style={styles.quickActionTile}>
+              <Ionicons name="chatbox-ellipses-outline" size={24} color="#00B67A" />
             </View>
-            <Text style={styles.actionLabel}>Quick Replies</Text>
+            <Text style={styles.quickActionLabel}>Quick Replies</Text>
           </TouchableOpacity>
 
+          {/* Templates */}
           <TouchableOpacity
-            style={styles.actionCard}
+            style={styles.quickActionItem}
             onPress={() => navigation.navigate('Templates')}
             activeOpacity={0.7}
           >
-            <View style={styles.actionIconBox}>
-              <Ionicons name="document-text" size={22} color={COLORS.primaryDark} />
+            <View style={styles.quickActionTile}>
+              <Ionicons name="document-text-outline" size={24} color="#00B67A" />
             </View>
-            <Text style={styles.actionLabel}>Templates</Text>
+            <Text style={styles.quickActionLabel}>Templates</Text>
           </TouchableOpacity>
         </View>
 
         {/* Business Tools Section */}
-        <View style={styles.sectionHeader}>
+        <View style={styles.sectionHeaderRow}>
           <Text style={styles.sectionTitle}>Business Tools</Text>
-          <TouchableOpacity activeOpacity={0.7} onPress={() => navigation.navigate('More')}>
-            <Text style={styles.sectionLink}>Explore</Text>
+          <TouchableOpacity activeOpacity={0.7} onPress={() => navigation.navigate('BroadcastCampaigns')}>
+            <Text style={styles.exploreLink}>Explore</Text>
           </TouchableOpacity>
         </View>
 
-        <View style={styles.toolsRow}>
+        <View style={styles.businessToolsRow}>
           <TouchableOpacity
-            style={styles.toolItem}
+            style={styles.toolCol}
             activeOpacity={0.7}
             onPress={() => navigation.navigate('BroadcastCampaigns')}
           >
-            <View style={styles.toolIconCircle}>
-              <Ionicons name="megaphone-outline" size={22} color="#1F2937" />
+            <View style={styles.toolSquircle}>
+              <Ionicons name="megaphone-outline" size={20} color="#00B67A" />
             </View>
-            <Text style={styles.toolLabel}>Campaigns</Text>
+            <Text style={styles.toolTitle}>Campaigns</Text>
           </TouchableOpacity>
 
           <TouchableOpacity
-            style={styles.toolItem}
+            style={styles.toolCol}
             activeOpacity={0.7}
             onPress={() => navigation.navigate('BotMenu')}
           >
-            <View style={styles.toolIconCircle}>
-              <Ionicons name="hardware-chip-outline" size={22} color="#1F2937" />
+            <View style={styles.toolSquircle}>
+              <Ionicons name="sparkles-outline" size={20} color="#00B67A" />
             </View>
-            <Text style={styles.toolLabel}>Automation</Text>
+            <Text style={styles.toolTitle}>Automation</Text>
           </TouchableOpacity>
 
-          <TouchableOpacity style={styles.toolItem} activeOpacity={0.7}>
-            <View style={styles.toolIconCircle}>
-              <Ionicons name="bar-chart-outline" size={22} color="#1F2937" />
+          <TouchableOpacity
+            style={styles.toolCol}
+            activeOpacity={0.7}
+            onPress={() => navigation.navigate('AnalyticsOverview')}
+          >
+            <View style={styles.toolSquircle}>
+              <Ionicons name="bar-chart-outline" size={20} color="#00B67A" />
             </View>
-            <Text style={styles.toolLabel}>Analytics</Text>
+            <Text style={styles.toolTitle}>Analytics</Text>
           </TouchableOpacity>
 
-          <TouchableOpacity style={styles.toolItem} activeOpacity={0.7}>
-            <View style={styles.toolIconCircle}>
-              <Ionicons name="cart-outline" size={22} color="#1F2937" />
+          <TouchableOpacity
+            style={styles.toolCol}
+            activeOpacity={0.7}
+            onPress={() => navigation.navigate('CrmPipeline')}
+          >
+            <View style={styles.toolSquircle}>
+              <Ionicons name="git-network-outline" size={20} color="#00B67A" />
             </View>
-            <Text style={styles.toolLabel}>Commerce</Text>
+            <Text style={styles.toolTitle}>Pipeline</Text>
           </TouchableOpacity>
 
-          <TouchableOpacity style={styles.toolItem} activeOpacity={0.7}>
-            <View style={styles.toolIconCircle}>
-              <Ionicons name="cube-outline" size={22} color="#1F2937" />
+          <TouchableOpacity
+            style={styles.toolCol}
+            activeOpacity={0.7}
+            onPress={() => navigation.navigate('CustomFields')}
+          >
+            <View style={styles.toolSquircle}>
+              <Ionicons name="cube-outline" size={20} color="#00B67A" />
             </View>
-            <Text style={styles.toolLabel}>Inventory</Text>
+            <Text style={styles.toolTitle}>Fields</Text>
           </TouchableOpacity>
         </View>
 
         {/* Filter Pills */}
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.filterScroll}>
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.filterPillsRow}
+        >
           <TouchableOpacity
-            style={[styles.filterChip, activeFilter === 'unread' && styles.filterChipActive]}
+            style={[styles.filterPill, activeFilter === 'unread' && styles.filterPillActive]}
             onPress={() => setActiveFilter('unread')}
             activeOpacity={0.8}
           >
             <Ionicons
-              name="flag-outline"
-              size={15}
-              color={activeFilter === 'unread' ? COLORS.primaryDark : '#6B7280'}
+              name="chatbubble-outline"
+              size={14}
+              color={activeFilter === 'unread' ? '#00B67A' : '#6B7280'}
             />
             <Text
               style={[
-                styles.filterChipText,
-                activeFilter === 'unread' && styles.filterChipTextActive,
+                styles.filterPillText,
+                activeFilter === 'unread' && styles.filterPillTextActive,
               ]}
             >
               Unread Messages
@@ -238,19 +302,19 @@ export default function HomeScreen({ navigation }) {
           </TouchableOpacity>
 
           <TouchableOpacity
-            style={[styles.filterChip, activeFilter === 'followups' && styles.filterChipActive]}
+            style={[styles.filterPill, activeFilter === 'followups' && styles.filterPillActive]}
             onPress={() => setActiveFilter('followups')}
             activeOpacity={0.8}
           >
             <Ionicons
               name="time-outline"
-              size={15}
-              color={activeFilter === 'followups' ? COLORS.primaryDark : '#6B7280'}
+              size={14}
+              color={activeFilter === 'followups' ? '#00B67A' : '#6B7280'}
             />
             <Text
               style={[
-                styles.filterChipText,
-                activeFilter === 'followups' && styles.filterChipTextActive,
+                styles.filterPillText,
+                activeFilter === 'followups' && styles.filterPillTextActive,
               ]}
             >
               Follow-ups
@@ -258,19 +322,19 @@ export default function HomeScreen({ navigation }) {
           </TouchableOpacity>
 
           <TouchableOpacity
-            style={[styles.filterChip, activeFilter === 'campaigns' && styles.filterChipActive]}
+            style={[styles.filterPill, activeFilter === 'campaigns' && styles.filterPillActive]}
             onPress={() => setActiveFilter('campaigns')}
             activeOpacity={0.8}
           >
             <Ionicons
-              name="radio-button-on"
-              size={15}
-              color={activeFilter === 'campaigns' ? COLORS.primaryDark : '#6B7280'}
+              name="megaphone-outline"
+              size={14}
+              color={activeFilter === 'campaigns' ? '#00B67A' : '#6B7280'}
             />
             <Text
               style={[
-                styles.filterChipText,
-                activeFilter === 'campaigns' && styles.filterChipTextActive,
+                styles.filterPillText,
+                activeFilter === 'campaigns' && styles.filterPillTextActive,
               ]}
             >
               My Campaigns
@@ -278,96 +342,156 @@ export default function HomeScreen({ navigation }) {
           </TouchableOpacity>
         </ScrollView>
 
-        {/* AI Copilot Resource Card */}
+        {/* AI Copilot Resource Banner */}
         <View style={styles.copilotCard}>
-          <LinearGradient
-            colors={['#064E3B', '#047857']}
-            start={{ x: 0, y: 0 }}
-            end={{ x: 1, y: 0.8 }}
-            style={styles.copilotGradient}
-          >
-            <View style={styles.copilotTopRow}>
-              <View style={styles.copilotBadge}>
-                <Text style={styles.copilotBadgeText}>RESOURCE</Text>
-              </View>
-            </View>
-            <Text style={styles.copilotTitle}>Your business copilot</Text>
+          <View style={styles.copilotLeft}>
+            <Text style={styles.copilotTag}>MESSBEE</Text>
+            <Text style={styles.copilotHeading}>Your business copilot</Text>
             <Text style={styles.copilotDesc}>
               Create replies, summarize chats, and generate campaign ideas.
             </Text>
+          </View>
 
-            <TouchableOpacity style={styles.askBtn} activeOpacity={0.85}>
-              <Text style={styles.askBtnText}>Ask</Text>
-              <Ionicons name="chevron-forward" size={14} color="#064E3B" />
-            </TouchableOpacity>
-          </LinearGradient>
+          <TouchableOpacity
+            style={styles.askButton}
+            activeOpacity={0.85}
+            onPress={() => navigation.navigate('BotMenu')}
+          >
+            <Text style={styles.askButtonText}>Ask  ›</Text>
+          </TouchableOpacity>
         </View>
 
         {/* People Section */}
-        <View style={styles.sectionHeader}>
+        <View style={styles.sectionHeaderRow}>
           <Text style={styles.sectionTitle}>People</Text>
-          <TouchableOpacity activeOpacity={0.7}>
-            <Text style={styles.sectionLink}>See all</Text>
+          <TouchableOpacity activeOpacity={0.7} onPress={() => navigation.navigate('Contacts')}>
+            <Text style={styles.exploreLink}>See all ({contacts.length})</Text>
           </TouchableOpacity>
         </View>
 
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.peopleScroll}>
-          {PEOPLE.map((person) => (
-            <TouchableOpacity key={person.id} style={styles.personItem} activeOpacity={0.7}>
-              <View style={[styles.avatarCircle, { backgroundColor: person.color }]}>
-                <Text style={styles.avatarText}>{person.initials}</Text>
-              </View>
-              <Text style={styles.personName}>{person.name}</Text>
+        {loading ? (
+          <View style={styles.loadingBox}>
+            <ActivityIndicator size="small" color="#00B67A" />
+          </View>
+        ) : contacts.length === 0 ? (
+          <View style={styles.emptyPeopleBox}>
+            <Ionicons name="people-outline" size={28} color="#9CA3AF" />
+            <Text style={styles.emptyText}>No contacts yet</Text>
+            <TouchableOpacity
+              style={styles.emptyAddBtn}
+              onPress={() => navigation.navigate('AddContact')}
+            >
+              <Text style={styles.emptyAddBtnText}>+ Add Contact</Text>
             </TouchableOpacity>
-          ))}
-        </ScrollView>
+          </View>
+        ) : (
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.peopleRow}
+          >
+            {contacts.slice(0, 15).map((person, index) => {
+              const pal = AVATAR_PALETTE[index % AVATAR_PALETTE.length];
+              const initials = getInitials(person.name || person.phone || 'Contact');
+              return (
+                <TouchableOpacity
+                  key={person._id || person.id || `person_${index}`}
+                  style={styles.personCol}
+                  activeOpacity={0.7}
+                  onPress={() => navigation.navigate('Contacts')}
+                >
+                  <View style={[styles.personAvatarCircle, { backgroundColor: pal.bg }]}>
+                    <Text style={[styles.personAvatarInitials, { color: pal.text }]}>
+                      {initials}
+                    </Text>
+                  </View>
+                  <Text style={styles.personName} numberOfLines={1}>
+                    {(person.name || person.phone || '').split(' ')[0]}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </ScrollView>
+        )}
 
         {/* Recent Chats Section */}
-        <View style={styles.sectionHeader}>
+        <View style={styles.sectionHeaderRow}>
           <Text style={styles.sectionTitle}>Recent Chats</Text>
           <TouchableOpacity onPress={() => navigation.navigate('Chats')} activeOpacity={0.7}>
-            <Text style={styles.sectionLink}>View all</Text>
+            <Text style={styles.exploreLink}>View all ({chats.length})</Text>
           </TouchableOpacity>
         </View>
 
-        <View style={styles.chatsList}>
-          {RECENT_CHATS.map((chat) => (
+        {loading ? (
+          <View style={styles.loadingBox}>
+            <ActivityIndicator size="small" color="#00B67A" />
+          </View>
+        ) : filteredChats.length === 0 ? (
+          <View style={styles.emptyChatsBox}>
+            <Ionicons name="chatbubbles-outline" size={32} color="#9CA3AF" />
+            <Text style={styles.emptyText}>No active conversations</Text>
             <TouchableOpacity
-              key={chat.id}
-              style={styles.chatRow}
-              onPress={() => navigation.navigate('ChatDetail', { chat })}
-              activeOpacity={0.7}
+              style={styles.emptyAddBtn}
+              onPress={() => navigation.navigate('Chats')}
             >
-              <View style={[styles.chatAvatar, { backgroundColor: chat.color }]}>
-                <Text style={styles.chatAvatarText}>{chat.initials}</Text>
-                {chat.online && <View style={styles.onlineDot} />}
-              </View>
-
-              <View style={styles.chatInfo}>
-                <View style={styles.chatTitleRow}>
-                  <Text style={styles.chatName}>{chat.name}</Text>
-                  <Text style={styles.chatTime}>{chat.time}</Text>
-                </View>
-                <View style={styles.chatMsgRow}>
-                  <Text style={styles.chatLastMsg} numberOfLines={1}>
-                    {chat.lastMessage}
-                  </Text>
-                  {chat.unread > 0 && (
-                    <View style={styles.unreadBadge}>
-                      <Text style={styles.unreadText}>{chat.unread}</Text>
-                    </View>
-                  )}
-                </View>
-              </View>
+              <Text style={styles.emptyAddBtnText}>Start a chat</Text>
             </TouchableOpacity>
-          ))}
-        </View>
+          </View>
+        ) : (
+          <View style={styles.chatsList}>
+            {filteredChats.slice(0, 8).map((chat, index) => {
+              const pal = AVATAR_PALETTE[index % AVATAR_PALETTE.length];
+              const name = chat.name || chat.phone || chat.contactName || 'WhatsApp Contact';
+              const initials = getInitials(name);
+              const unread = chat.unreadCount || chat.unread || 0;
+              const lastMsg =
+                chat.lastMessage?.text ||
+                chat.lastMessage ||
+                chat.snippet ||
+                'Tap to open conversation';
+              const time =
+                chat.lastMessageTime ||
+                (chat.updatedAt ? new Date(chat.updatedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '');
 
-        {/* Caught up footer */}
-        <View style={styles.footerNote}>
-          <Ionicons name="checkmark-done" size={16} color="#9CA3AF" />
-          <Text style={styles.footerNoteText}>You're all caught up</Text>
-        </View>
+              return (
+                <TouchableOpacity
+                  key={chat._id || chat.id || `chat_${index}`}
+                  style={styles.chatCardRow}
+                  onPress={() => navigation.navigate('ChatDetail', { chat })}
+                  activeOpacity={0.7}
+                >
+                  <View style={[styles.chatAvatarCircle, { backgroundColor: pal.bg }]}>
+                    <Text style={[styles.chatAvatarInitials, { color: pal.text }]}>
+                      {initials}
+                    </Text>
+                  </View>
+
+                  <View style={styles.chatDetailsCol}>
+                    <View style={styles.chatTopLine}>
+                      <Text style={styles.chatContactName} numberOfLines={1}>
+                        {name}
+                      </Text>
+                      {!!time && <Text style={styles.chatTimeText}>{time}</Text>}
+                    </View>
+                    <View style={styles.chatBottomLine}>
+                      <Text style={styles.chatPreviewText} numberOfLines={1}>
+                        {lastMsg}
+                      </Text>
+                      {unread > 0 && (
+                        <View style={styles.unreadCountBadge}>
+                          <Text style={styles.unreadCountText}>{unread}</Text>
+                        </View>
+                      )}
+                    </View>
+                  </View>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+        )}
+
+        {/* Footer Caught Up Note */}
+        <Text style={styles.caughtUpText}>You're all caught up</Text>
       </ScrollView>
     </SafeAreaView>
   );
@@ -381,357 +505,338 @@ const styles = StyleSheet.create({
   header: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 16,
-    paddingTop: Platform.OS === 'android' ? 40 : 10,
-    paddingBottom: 12,
+    justifyContent: 'space-between',
+    paddingHorizontal: 18,
+    paddingTop: Platform.OS === 'android' ? 24 : 8,
+    paddingBottom: 10,
+    backgroundColor: '#FFFFFF',
     borderBottomWidth: 1,
-    borderBottomColor: '#F3F4F6',
+    borderBottomColor: '#F8FAFC',
   },
-  logoBox: {
-    marginRight: 10,
+  logoRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
   },
-  searchContainer: {
-    flex: 1,
+  headerLogoImage: {
+    width: 110,
+    height: 32,
+  },
+  headerRightActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  searchPill: {
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: '#F3F4F6',
-    borderRadius: 20,
-    paddingHorizontal: 14,
-    height: 40,
-    marginRight: 10,
+    borderRadius: 18,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    gap: 6,
   },
-  searchIcon: {
-    marginRight: 8,
+  searchText: {
+    fontSize: 13,
+    color: '#6B7280',
+    fontWeight: '500',
   },
-  searchInput: {
-    flex: 1,
-    fontSize: 14,
-    color: '#111827',
-  },
-  profileBtn: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
-    backgroundColor: '#F3F4F6',
-    justifyContent: 'center',
+  profileCircle: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: '#E2FBE8',
     alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: '#A7F3D0',
+  },
+  profileInitialsText: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#059669',
   },
   scrollContent: {
     paddingBottom: 40,
   },
   bannerContainer: {
     paddingHorizontal: 16,
-    marginTop: 14,
+    paddingTop: 12,
+    paddingBottom: 8,
   },
-  bannerGradient: {
-    borderRadius: 20,
-    paddingVertical: 18,
-    paddingHorizontal: 20,
-    flexDirection: 'row',
-    alignItems: 'center',
-    borderWidth: 1,
-    borderColor: '#D1FAE5',
-  },
-  bannerGraphic: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginRight: 16,
-  },
-  bannerIconBadge: {
-    width: 52,
-    height: 52,
-    borderRadius: 26,
-    backgroundColor: '#A7F3D0',
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  bannerPhoneBadge: {
-    marginLeft: -14,
-    marginTop: 20,
-    width: 28,
-    height: 28,
+  bannerImage: {
+    width: '100%',
+    height: 140,
     borderRadius: 14,
-    backgroundColor: '#FFFFFF',
-    justifyContent: 'center',
-    alignItems: 'center',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.1,
-    shadowRadius: 2,
-    elevation: 2,
-  },
-  bannerText: {
-    flex: 1,
-    fontSize: 14,
-    lineHeight: 20,
-    color: '#065F46',
-  },
-  bannerBold: {
-    fontWeight: '800',
-    color: '#047857',
   },
   quickActionsGrid: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
+    justifyContent: 'space-around',
     paddingHorizontal: 16,
-    marginTop: 18,
+    paddingVertical: 14,
   },
-  actionCard: {
+  quickActionItem: {
     alignItems: 'center',
-    width: '23%',
+    gap: 6,
   },
-  actionIconBox: {
-    width: 58,
-    height: 58,
-    borderRadius: 18,
-    backgroundColor: '#E6F9F0',
+  quickActionTile: {
+    width: 52,
+    height: 52,
+    borderRadius: 14,
+    backgroundColor: '#F0FDF4',
+    alignItems: 'center',
     justifyContent: 'center',
-    alignItems: 'center',
-    marginBottom: 8,
+    borderWidth: 1,
+    borderColor: '#DCFCE7',
   },
-  actionLabel: {
+  quickActionLabel: {
     fontSize: 12,
     fontWeight: '600',
     color: '#374151',
-    textAlign: 'center',
   },
-  sectionHeader: {
+  sectionHeaderRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    paddingHorizontal: 16,
-    marginTop: 24,
-    marginBottom: 12,
+    paddingHorizontal: 18,
+    paddingTop: 16,
+    paddingBottom: 10,
   },
   sectionTitle: {
-    fontSize: 17,
-    fontWeight: '800',
+    fontSize: 16,
+    fontWeight: '700',
     color: '#111827',
   },
-  sectionLink: {
+  exploreLink: {
     fontSize: 13,
     fontWeight: '600',
-    color: COLORS.primaryDark,
+    color: '#00B67A',
   },
-  toolsRow: {
+  businessToolsRow: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
-    paddingHorizontal: 16,
-    marginBottom: 16,
+    justifyContent: 'space-around',
+    paddingHorizontal: 12,
+    paddingBottom: 14,
   },
-  toolItem: {
+  toolCol: {
     alignItems: 'center',
-    width: '18%',
+    gap: 6,
   },
-  toolIconCircle: {
+  toolSquircle: {
     width: 48,
     height: 48,
     borderRadius: 14,
-    backgroundColor: '#F9FAFB',
-    borderWidth: 1,
-    borderColor: '#E5E7EB',
-    justifyContent: 'center',
+    backgroundColor: '#F8FAFC',
     alignItems: 'center',
-    marginBottom: 6,
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
   },
-  toolLabel: {
+  toolTitle: {
     fontSize: 11,
-    fontWeight: '500',
+    fontWeight: '600',
     color: '#4B5563',
-    textAlign: 'center',
   },
-  filterScroll: {
-    paddingLeft: 16,
-    marginBottom: 20,
+  filterPillsRow: {
+    paddingHorizontal: 16,
+    gap: 8,
+    paddingVertical: 10,
   },
-  filterChip: {
+  filterPill: {
     flexDirection: 'row',
     alignItems: 'center',
+    backgroundColor: '#F8FAFC',
+    borderRadius: 20,
     paddingHorizontal: 14,
     paddingVertical: 8,
-    borderRadius: 20,
-    backgroundColor: '#F9FAFB',
     borderWidth: 1,
-    borderColor: '#E5E7EB',
-    marginRight: 10,
+    borderColor: '#E2E8F0',
+    gap: 6,
   },
-  filterChipActive: {
+  filterPillActive: {
     backgroundColor: '#ECFDF5',
     borderColor: '#A7F3D0',
   },
-  filterChipText: {
+  filterPillText: {
     fontSize: 12,
     fontWeight: '600',
     color: '#6B7280',
-    marginLeft: 6,
   },
-  filterChipTextActive: {
-    color: COLORS.primaryDark,
+  filterPillTextActive: {
+    color: '#059669',
   },
   copilotCard: {
-    paddingHorizontal: 16,
-    marginBottom: 20,
-  },
-  copilotGradient: {
-    borderRadius: 20,
+    marginHorizontal: 16,
+    marginVertical: 10,
+    backgroundColor: '#064E3B',
+    borderRadius: 16,
     padding: 18,
-  },
-  copilotTopRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    marginBottom: 8,
+    alignItems: 'center',
   },
-  copilotBadge: {
-    backgroundColor: 'rgba(255,255,255,0.2)',
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 6,
+  copilotLeft: {
+    flex: 1,
+    paddingRight: 10,
   },
-  copilotBadgeText: {
+  copilotTag: {
     fontSize: 10,
     fontWeight: '800',
-    color: '#FFFFFF',
-    letterSpacing: 0.5,
+    color: '#6EE7B7',
+    letterSpacing: 0.8,
+    marginBottom: 4,
   },
-  copilotTitle: {
+  copilotHeading: {
     fontSize: 16,
-    fontWeight: '800',
+    fontWeight: '700',
     color: '#FFFFFF',
     marginBottom: 4,
   },
   copilotDesc: {
     fontSize: 12,
-    color: 'rgba(255,255,255,0.85)',
-    lineHeight: 18,
-    marginBottom: 14,
+    color: '#D1FAE5',
+    lineHeight: 16,
   },
-  askBtn: {
-    alignSelf: 'flex-start',
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#FFFFFF',
+  askButton: {
+    backgroundColor: '#10B981',
     paddingHorizontal: 14,
-    paddingVertical: 6,
-    borderRadius: 14,
+    paddingVertical: 8,
+    borderRadius: 20,
   },
-  askBtnText: {
+  askButtonText: {
+    color: '#FFFFFF',
     fontSize: 12,
     fontWeight: '700',
-    color: '#064E3B',
-    marginRight: 2,
   },
-  peopleScroll: {
-    paddingLeft: 16,
-    marginBottom: 20,
+  peopleRow: {
+    paddingHorizontal: 16,
+    gap: 14,
+    paddingBottom: 6,
   },
-  personItem: {
+  personCol: {
     alignItems: 'center',
-    marginRight: 18,
+    gap: 4,
+    width: 60,
   },
-  avatarCircle: {
+  personAvatarCircle: {
     width: 52,
     height: 52,
     borderRadius: 26,
-    justifyContent: 'center',
     alignItems: 'center',
-    marginBottom: 6,
+    justifyContent: 'center',
   },
-  avatarText: {
-    fontSize: 18,
+  personAvatarInitials: {
+    fontSize: 16,
     fontWeight: '700',
-    color: '#FFFFFF',
   },
   personName: {
-    fontSize: 12,
+    fontSize: 11,
     fontWeight: '500',
     color: '#374151',
+    textAlign: 'center',
   },
   chatsList: {
     paddingHorizontal: 16,
+    gap: 10,
   },
-  chatRow: {
+  chatCardRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingVertical: 12,
-    borderBottomWidth: 1,
-    borderBottomColor: '#F3F4F6',
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#F1F5F9',
+    gap: 12,
   },
-  chatAvatar: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
-    justifyContent: 'center',
+  chatAvatarCircle: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
     alignItems: 'center',
-    marginRight: 12,
+    justifyContent: 'center',
   },
-  chatAvatarText: {
-    fontSize: 16,
+  chatAvatarInitials: {
+    fontSize: 14,
     fontWeight: '700',
-    color: '#FFFFFF',
   },
-  onlineDot: {
-    position: 'absolute',
-    bottom: 0,
-    right: 0,
-    width: 12,
-    height: 12,
-    borderRadius: 6,
-    backgroundColor: '#10B981',
-    borderWidth: 2,
-    borderColor: '#FFFFFF',
-  },
-  chatInfo: {
+  chatDetailsCol: {
     flex: 1,
   },
-  chatTitleRow: {
+  chatTopLine: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 4,
+    marginBottom: 3,
   },
-  chatName: {
-    fontSize: 15,
-    fontWeight: '700',
+  chatContactName: {
+    fontSize: 14,
+    fontWeight: '600',
     color: '#111827',
   },
-  chatTime: {
-    fontSize: 12,
+  chatTimeText: {
+    fontSize: 11,
     color: '#9CA3AF',
   },
-  chatMsgRow: {
+  chatBottomLine: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
   },
-  chatLastMsg: {
-    flex: 1,
-    fontSize: 13,
+  chatPreviewText: {
+    fontSize: 12,
     color: '#6B7280',
-    marginRight: 8,
+    flex: 1,
   },
-  unreadBadge: {
-    backgroundColor: COLORS.primary,
-    minWidth: 20,
-    height: 20,
+  unreadCountBadge: {
+    backgroundColor: '#00B67A',
     borderRadius: 10,
-    justifyContent: 'center',
-    alignItems: 'center',
+    minWidth: 18,
+    height: 18,
     paddingHorizontal: 5,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginLeft: 6,
   },
-  unreadText: {
-    fontSize: 11,
+  unreadCountText: {
+    fontSize: 10,
     fontWeight: '700',
     color: '#FFFFFF',
   },
-  footerNote: {
-    flexDirection: 'row',
-    justifyContent: 'center',
-    alignItems: 'center',
+  loadingBox: {
     paddingVertical: 24,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  footerNoteText: {
+  emptyPeopleBox: {
+    paddingVertical: 20,
+    alignItems: 'center',
+    gap: 6,
+  },
+  emptyChatsBox: {
+    paddingVertical: 24,
+    alignItems: 'center',
+    gap: 8,
+  },
+  emptyText: {
     fontSize: 13,
     color: '#9CA3AF',
-    marginLeft: 6,
+  },
+  emptyAddBtn: {
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    backgroundColor: '#ECFDF5',
+    borderRadius: 14,
+  },
+  emptyAddBtnText: {
+    fontSize: 12,
+    color: '#059669',
+    fontWeight: '600',
+  },
+  caughtUpText: {
+    textAlign: 'center',
+    fontSize: 12,
+    color: '#9CA3AF',
+    marginTop: 20,
   },
 });

@@ -6,9 +6,8 @@ import { Platform } from 'react-native';
 import HomeScreen from '../screens/main/HomeScreen';
 import ChatsScreen from '../screens/main/ChatsScreen';
 import ContactsScreen from '../screens/main/ContactsScreen';
+import BroadcastCampaignsScreen from '../screens/main/BroadcastCampaignsScreen';
 import MoreScreen from '../screens/main/MoreScreen';
-import ProfileScreen from '../screens/main/ProfileScreen';
-import { COLORS } from '../constants/colors';
 
 const Tab = createBottomTabNavigator();
 
@@ -17,15 +16,20 @@ export default function BottomTabNavigator() {
     <Tab.Navigator
       screenOptions={({ route }) => ({
         headerShown: false,
-        tabBarActiveTintColor: COLORS.primaryDark,
-        tabBarInactiveTintColor: '#9CA3AF',
+        tabBarActiveTintColor: '#00875A',
+        tabBarInactiveTintColor: '#94A3B8',
         tabBarStyle: {
           backgroundColor: '#FFFFFF',
           borderTopWidth: 1,
-          borderTopColor: '#F3F4F6',
-          height: Platform.OS === 'ios' ? 86 : 64,
-          paddingBottom: Platform.OS === 'ios' ? 24 : 10,
+          borderTopColor: '#F1F5F9',
+          height: Platform.OS === 'ios' ? 84 : 64,
+          paddingBottom: Platform.OS === 'ios' ? 24 : 8,
           paddingTop: 8,
+          shadowColor: '#000',
+          shadowOffset: { width: 0, height: -2 },
+          shadowOpacity: 0.04,
+          shadowRadius: 6,
+          elevation: 8,
         },
         tabBarLabelStyle: {
           fontSize: 11,
@@ -37,36 +41,65 @@ export default function BottomTabNavigator() {
           if (route.name === 'Home') {
             iconName = focused ? 'home' : 'home-outline';
           } else if (route.name === 'Chats') {
-            iconName = focused ? 'chatbubbles' : 'chatbubbles-outline';
+            iconName = focused ? 'chatbubble' : 'chatbubble-outline';
           } else if (route.name === 'Contacts') {
             iconName = focused ? 'people' : 'people-outline';
+          } else if (route.name === 'Campaigns') {
+            iconName = focused ? 'megaphone' : 'megaphone-outline';
           } else if (route.name === 'More') {
-            iconName = focused ? 'apps' : 'apps-outline';
-          } else if (route.name === 'You') {
-            iconName = focused ? 'person-circle' : 'person-circle-outline';
+            iconName = focused ? 'grid' : 'grid-outline';
           }
 
-          return <Ionicons name={iconName} size={24} color={color} />;
+          return <Ionicons name={iconName} size={21} color={color} />;
         },
       })}
     >
-      <Tab.Screen name="Home" component={HomeScreen} />
+      <Tab.Screen
+        name="Home"
+        component={HomeScreen}
+        options={{
+          tabBarLabel: 'Home',
+        }}
+      />
       <Tab.Screen
         name="Chats"
         component={ChatsScreen}
         options={{
+          tabBarLabel: 'Chats',
           tabBarBadge: 3,
           tabBarBadgeStyle: {
-            backgroundColor: COLORS.primary,
+            backgroundColor: '#00875A',
             color: '#FFFFFF',
             fontSize: 10,
             fontWeight: '700',
+            minWidth: 16,
+            height: 16,
+            borderRadius: 8,
+            lineHeight: 15,
           },
         }}
       />
-      <Tab.Screen name="Contacts" component={ContactsScreen} />
-      <Tab.Screen name="More" component={MoreScreen} />
-      <Tab.Screen name="You" component={ProfileScreen} />
+      <Tab.Screen
+        name="Contacts"
+        component={ContactsScreen}
+        options={{
+          tabBarLabel: 'Contacts',
+        }}
+      />
+      <Tab.Screen
+        name="Campaigns"
+        component={BroadcastCampaignsScreen}
+        options={{
+          tabBarLabel: 'Campaigns',
+        }}
+      />
+      <Tab.Screen
+        name="More"
+        component={MoreScreen}
+        options={{
+          tabBarLabel: 'More',
+        }}
+      />
     </Tab.Navigator>
   );
 }
