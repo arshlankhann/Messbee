@@ -5,6 +5,8 @@ import { createStackNavigator } from '@react-navigation/stack';
 import SplashScreen from '../screens/onboarding/SplashScreen';
 import OnboardingScreen from '../screens/onboarding/OnboardingScreen';
 import LoginScreen from '../screens/auth/LoginScreen';
+import RegisterScreen from '../screens/auth/RegisterScreen';
+import ForgotPasswordScreen from '../screens/auth/ForgotPasswordScreen';
 import OtpVerificationScreen from '../screens/auth/OtpVerificationScreen';
 import PhoneVerifiedSuccessScreen from '../screens/auth/PhoneVerifiedSuccessScreen';
 import BottomTabNavigator from './BottomTabNavigator';
@@ -21,6 +23,7 @@ import AddContactScreen from '../screens/main/AddContactScreen';
 import TemplatesScreen from '../screens/main/TemplatesScreen';
 import BroadcastCampaignsScreen from '../screens/main/BroadcastCampaignsScreen';
 import SettingsScreen from '../screens/main/SettingsScreen';
+import ProfileScreen from '../screens/main/ProfileScreen';
 import BusinessProfileScreen from '../screens/main/BusinessProfileScreen';
 import PersonalInfoScreen from '../screens/main/PersonalInfoScreen';
 import ApiManagementScreen from '../screens/main/ApiManagementScreen';
@@ -56,18 +59,67 @@ import PhoneNumberStatusScreen from '../screens/whatsappConfig/PhoneNumberStatus
 import WhatsAppTwoStepScreen from '../screens/whatsappConfig/WhatsAppTwoStepScreen';
 import WhatsAppDisconnectedScreen from '../screens/whatsappConfig/WhatsAppDisconnectedScreen';
 import ReconnectWhatsAppScreen from '../screens/whatsappConfig/ReconnectWhatsAppScreen';
+import NotificationsScreen from '../screens/main/NotificationsScreen';
+import CommerceCatalogScreen from '../screens/main/CommerceCatalogScreen';
+import CommerceHubScreen from '../screens/main/CommerceHubScreen';
+import PaymentListScreen from '../screens/main/PaymentListScreen';
+import PaymentDetailsScreen from '../screens/main/PaymentDetailsScreen';
+import AutomationDashboardScreen from '../screens/main/AutomationDashboardScreen';
+import CreateAutomationScreen from '../screens/automation/CreateAutomationScreen';
+import AutomationFlowBuilderScreen from '../screens/automation/AutomationFlowBuilderScreen';
+import AutomationNodeConfigScreen from '../screens/automation/AutomationNodeConfigScreen';
+import PublishAutomationScreen from '../screens/automation/PublishAutomationScreen';
+import AutomationSimulatorScreen from '../screens/automation/AutomationSimulatorScreen';
+import WelcomeNewUsersScreen from '../screens/automation/WelcomeNewUsersScreen';
+import WelcomeMessageSettingsScreen from '../screens/automation/WelcomeMessageSettingsScreen';
+import SelectChatbotFlowScreen from '../screens/automation/SelectChatbotFlowScreen';
+import WelcomeFlowPreviewScreen from '../screens/automation/WelcomeFlowPreviewScreen';
+import InventoryScreen from '../screens/main/InventoryScreen';
+import BillingInvoicesScreen from '../screens/main/BillingInvoicesScreen';
+import ContactGroupsScreen from '../screens/main/ContactGroupsScreen';
+import MediaLibraryScreen from '../screens/main/MediaLibraryScreen';
+import WhatsAppQrScreen from '../screens/main/WhatsAppQrScreen';
+import TeamPerformanceScreen from '../screens/main/TeamPerformanceScreen';
+import SuppliersPurchasesScreen from '../screens/main/SuppliersPurchasesScreen';
+import CategoriesCustomersScreen from '../screens/main/CategoriesCustomersScreen';
+import TeamManagementScreen from '../screens/main/TeamManagementScreen';
+import EntitiesBookingsScreen from '../screens/main/EntitiesBookingsScreen';
+import WorkspaceSettingsScreen from '../screens/main/WorkspaceSettingsScreen';
+import SubscriptionPlansScreen from '../screens/main/SubscriptionPlansScreen';
+import HelpSupportScreen from '../screens/main/HelpSupportScreen';
+import PrivacyPolicyScreen from '../screens/main/PrivacyPolicyScreen';
+import TermsConditionsScreen from '../screens/main/TermsConditionsScreen';
+import ProductDetailsScreen from '../screens/main/ProductDetailsScreen';
+import AddProductScreen from '../screens/main/AddProductScreen';
+import InventoryDetailsScreen from '../screens/main/InventoryDetailsScreen';
+import StockAdjustmentScreen from '../screens/main/StockAdjustmentScreen';
+import DownloadReportScreen from '../screens/main/DownloadReportScreen';
+import { loadAuthToken } from '../services/api';
 
 const Stack = createStackNavigator();
 
 export default function RootNavigator() {
   const [isReady, setIsReady] = useState(false);
+  const [initialRoute, setInitialRoute] = useState('Onboarding');
 
   useEffect(() => {
+    let mounted = true;
+    const initApp = async () => {
+      const token = await loadAuthToken();
+      if (mounted && token) {
+        setInitialRoute('MainTabs');
+      }
+    };
+    initApp();
+
     // Show splash screen for 1.5 seconds on app start
     const timer = setTimeout(() => {
-      setIsReady(true);
+      if (mounted) setIsReady(true);
     }, 1500);
-    return () => clearTimeout(timer);
+    return () => {
+      mounted = false;
+      clearTimeout(timer);
+    };
   }, []);
 
   if (!isReady) {
@@ -76,9 +128,11 @@ export default function RootNavigator() {
 
   return (
     <NavigationContainer>
-      <Stack.Navigator screenOptions={{ headerShown: false }}>
+      <Stack.Navigator initialRouteName={initialRoute} screenOptions={{ headerShown: false }}>
         <Stack.Screen name="Onboarding" component={OnboardingScreen} />
         <Stack.Screen name="Login" component={LoginScreen} />
+        <Stack.Screen name="Register" component={RegisterScreen} />
+        <Stack.Screen name="ForgotPassword" component={ForgotPasswordScreen} />
         <Stack.Screen name="OtpVerification" component={OtpVerificationScreen} />
         <Stack.Screen name="PhoneVerifiedSuccess" component={PhoneVerifiedSuccessScreen} />
         <Stack.Screen name="MainTabs" component={BottomTabNavigator} />
@@ -102,6 +156,7 @@ export default function RootNavigator() {
         <Stack.Screen name="Templates" component={TemplatesScreen} />
         <Stack.Screen name="BroadcastCampaigns" component={BroadcastCampaignsScreen} />
         <Stack.Screen name="Settings" component={SettingsScreen} />
+        <Stack.Screen name="Profile" component={ProfileScreen} />
         <Stack.Screen name="BusinessProfile" component={BusinessProfileScreen} />
         <Stack.Screen name="PersonalInfo" component={PersonalInfoScreen} />
         <Stack.Screen name="ApiManagement" component={ApiManagementScreen} />
@@ -130,6 +185,41 @@ export default function RootNavigator() {
         <Stack.Screen name="WhatsAppTwoStep" component={WhatsAppTwoStepScreen} />
         <Stack.Screen name="WhatsAppDisconnected" component={WhatsAppDisconnectedScreen} />
         <Stack.Screen name="ReconnectWhatsApp" component={ReconnectWhatsAppScreen} />
+        <Stack.Screen name="Notifications" component={NotificationsScreen} />
+        <Stack.Screen name="CommerceHub" component={CommerceHubScreen} />
+        <Stack.Screen name="PaymentList" component={PaymentListScreen} />
+        <Stack.Screen name="PaymentDetails" component={PaymentDetailsScreen} />
+        <Stack.Screen name="AutomationDashboard" component={AutomationDashboardScreen} />
+        <Stack.Screen name="CreateAutomation" component={CreateAutomationScreen} />
+        <Stack.Screen name="AutomationFlowBuilder" component={AutomationFlowBuilderScreen} />
+        <Stack.Screen name="AutomationNodeConfig" component={AutomationNodeConfigScreen} />
+        <Stack.Screen name="PublishAutomation" component={PublishAutomationScreen} />
+        <Stack.Screen name="AutomationSimulator" component={AutomationSimulatorScreen} />
+        <Stack.Screen name="WelcomeNewUsers" component={WelcomeNewUsersScreen} />
+        <Stack.Screen name="WelcomeMessageSettings" component={WelcomeMessageSettingsScreen} />
+        <Stack.Screen name="SelectChatbotFlow" component={SelectChatbotFlowScreen} />
+        <Stack.Screen name="WelcomeFlowPreview" component={WelcomeFlowPreviewScreen} />
+        <Stack.Screen name="CommerceCatalog" component={CommerceCatalogScreen} />
+        <Stack.Screen name="Inventory" component={InventoryScreen} />
+        <Stack.Screen name="BillingInvoices" component={BillingInvoicesScreen} />
+        <Stack.Screen name="ContactGroups" component={ContactGroupsScreen} />
+        <Stack.Screen name="MediaLibrary" component={MediaLibraryScreen} />
+        <Stack.Screen name="WhatsAppQr" component={WhatsAppQrScreen} />
+        <Stack.Screen name="TeamPerformance" component={TeamPerformanceScreen} />
+        <Stack.Screen name="SuppliersPurchases" component={SuppliersPurchasesScreen} />
+        <Stack.Screen name="CategoriesCustomers" component={CategoriesCustomersScreen} />
+        <Stack.Screen name="TeamManagement" component={TeamManagementScreen} />
+        <Stack.Screen name="EntitiesBookings" component={EntitiesBookingsScreen} />
+        <Stack.Screen name="WorkspaceSettings" component={WorkspaceSettingsScreen} />
+        <Stack.Screen name="SubscriptionPlans" component={SubscriptionPlansScreen} />
+        <Stack.Screen name="HelpSupport" component={HelpSupportScreen} />
+        <Stack.Screen name="PrivacyPolicy" component={PrivacyPolicyScreen} />
+        <Stack.Screen name="TermsConditions" component={TermsConditionsScreen} />
+        <Stack.Screen name="ProductDetails" component={ProductDetailsScreen} />
+        <Stack.Screen name="AddProduct" component={AddProductScreen} />
+        <Stack.Screen name="InventoryDetails" component={InventoryDetailsScreen} />
+        <Stack.Screen name="StockAdjustment" component={StockAdjustmentScreen} />
+        <Stack.Screen name="DownloadReport" component={DownloadReportScreen} />
       </Stack.Navigator>
     </NavigationContainer>
   );

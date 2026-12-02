@@ -3,16 +3,17 @@ import {
   View,
   Text,
   StyleSheet,
-  SafeAreaView,
   ScrollView,
   TouchableOpacity,
   Platform,
   ActivityIndicator,
   RefreshControl,
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { Ionicons } from '@expo/vector-icons';
 import { analyticsService, authService } from '../../services/api';
+import QuickBottomBar from '../../components/QuickBottomBar';
 
 export default function AnalyticsOverviewScreen({ navigation }) {
   const [loading, setLoading] = useState(true);
@@ -79,7 +80,7 @@ export default function AnalyticsOverviewScreen({ navigation }) {
   };
 
   return (
-    <SafeAreaView style={styles.container}>
+    <SafeAreaView style={styles.container} edges={['top', 'left', 'right']}>
       <StatusBar style="dark" />
 
       {/* Header */}
@@ -126,7 +127,9 @@ export default function AnalyticsOverviewScreen({ navigation }) {
           <View style={styles.heroBottomRow}>
             <View>
               <Text style={styles.heroBottomLabel}>Messages delivered</Text>
-              <Text style={styles.heroDeltaText}>+12.4% this month</Text>
+              <Text style={styles.heroDeltaText}>
+                {totalSent} sent • {successRate}% delivery rate
+              </Text>
             </View>
             <Text style={styles.heroDeliveredValue}>
               {formatLargeNumber(totalDelivered)}
@@ -256,6 +259,7 @@ export default function AnalyticsOverviewScreen({ navigation }) {
           </View>
         </View>
       </ScrollView>
+      <QuickBottomBar navigation={navigation} activeTab="Home" />
     </SafeAreaView>
   );
 }
@@ -264,7 +268,7 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: '#F8FAFC',
-    paddingTop: Platform.OS === 'android' ? 28 : 0,
+    paddingTop: 0,
   },
   header: {
     flexDirection: 'row',

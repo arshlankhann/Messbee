@@ -3,16 +3,19 @@ import {
   View,
   Text,
   StyleSheet,
-  SafeAreaView,
   ScrollView,
   TouchableOpacity,
   TextInput,
   Platform,
   Alert,
+  Image,
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { Ionicons } from '@expo/vector-icons';
-import { chatService, contactService } from '../../services/api';
+import * as ImagePicker from 'expo-image-picker';
+import { chatService, contactService, resolveFileUrl } from '../../services/api';
+import { validateForm } from '../../utils/validation';
 
 export default function EditContactProfileScreen({ route, navigation }) {
   const { contact } = route.params || {};
@@ -21,6 +24,7 @@ export default function EditContactProfileScreen({ route, navigation }) {
   const [phone, setPhone] = useState(contact?.phone || '+91 9350157447');
   const [email, setEmail] = useState(contact?.email || '');
   const [status, setStatus] = useState(contact?.status || 'Open');
+  const [avatarUri, setAvatarUri] = useState(resolveFileUrl(contact?.avatar, true));
   const [labels, setLabels] = useState(
     contact?.labels && contact.labels.length > 0
       ? contact.labels
@@ -32,12 +36,45 @@ export default function EditContactProfileScreen({ route, navigation }) {
     setLabels(labels.filter((l) => l !== lbl));
   };
 
+  const handlePickContactPhoto = async () => {
+    try {
+      const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (!perm.granted) {
+        Alert.alert('Permission Required', 'Please allow photo library access to pick a contact photo.');
+        return;
+      }
+      const res = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ['images'],
+        allowsEditing: true,
+        aspect: [1, 1],
+        quality: 0.8,
+      });
+      if (!res.canceled && res.assets?.length) {
+        setAvatarUri(res.assets[0].uri);
+      }
+    } catch (err) {
+      Alert.alert('Error', err?.message || 'Could not select photo.');
+    }
+  };
+
   const handleSaveChanges = async () => {
+    const { isValid, firstError } = validateForm({
+      name: { value: name, required: true, minLength: 2, label: 'Contact Name' },
+      phone: { value: phone, required: true, phone: true, label: 'Phone Number' },
+      email: { value: email, email: true, label: 'Email Address' },
+    });
+
+    if (!isValid) {
+      Alert.alert('Validation Error', firstError);
+      return;
+    }
+
     setSaving(true);
     const updatedData = {
-      name,
-      phone,
-      email,
+      name: name.trim(),
+      whatsapp: phone.trim(),
+      phone: phone.trim(),
+      email: email.trim(),
       status,
       labels,
     };
@@ -53,7 +90,7 @@ export default function EditContactProfileScreen({ route, navigation }) {
     } finally {
       setSaving(false);
       navigation.navigate('ContactProfile', {
-        contact: { ...contact, ...updatedData },
+        contact: { ...contact, ...updatedData, ...(avatarUri ? { avatar: avatarUri } : {}) },
         updatedProfile: updatedData,
       });
     }
@@ -78,8 +115,12 @@ export default function EditContactProfileScreen({ route, navigation }) {
         {/* Avatar with Camera Icon */}
         <View style={styles.avatarSection}>
           <View style={styles.avatarSquircle}>
-            <Text style={styles.avatarInitials}>{name.slice(0, 2) || '91'}</Text>
-            <TouchableOpacity style={styles.cameraBadge}>
+            {avatarUri ? (
+              <Image source={{ uri: avatarUri }} style={{ width: 72, height: 72, borderRadius: 22 }} />
+            ) : (
+              <Text style={styles.avatarInitials}>{name.slice(0, 2) || '91'}</Text>
+            )}
+            <TouchableOpacity style={styles.cameraBadge} onPress={handlePickContactPhoto} activeOpacity={0.8}>
               <Ionicons name="camera" size={14} color="#FFFFFF" />
             </TouchableOpacity>
           </View>
@@ -106,10 +147,11 @@ export default function EditContactProfileScreen({ route, navigation }) {
           <TextInput
             style={styles.textInput}
             value={phone}
-            onChangeText={setPhone}
+            onChangeText={(text) => setPhone(text.replace(/[^0-9+\s]/g, '').slice(0, 15))}
             placeholder="+91..."
             placeholderTextColor="#94A3B8"
             keyboardType="phone-pad"
+            maxLength={15}
           />
         </View>
 
@@ -190,7 +232,7 @@ const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
     backgroundColor: '#FFFFFF',
-    paddingTop: Platform.OS === 'android' ? 36 : 0,
+    paddingTop: 0,
   },
   header: {
     flexDirection: 'row',

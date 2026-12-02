@@ -3,12 +3,12 @@ import {
   View,
   Text,
   StyleSheet,
-  SafeAreaView,
   ScrollView,
   TouchableOpacity,
   Platform,
   Alert,
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { Ionicons } from '@expo/vector-icons';
 
@@ -67,14 +67,14 @@ const MORE_TILES = [
     title: 'Commerce',
     subtitle: 'Manage commerce',
     icon: 'cart-outline',
-    action: () => Alert.alert('Commerce', 'Commerce catalog and orders.'),
+    route: 'CommerceHub',
   },
   {
     id: 'automation',
     title: 'Automation',
     subtitle: 'Manage automation',
     icon: 'git-network-outline',
-    action: () => Alert.alert('Automation', 'Auto-responder rules active.'),
+    route: 'AutomationDashboard',
   },
   {
     id: 'dev_api',
@@ -88,7 +88,91 @@ const MORE_TILES = [
     title: 'Inventory Management',
     subtitle: 'Manage inventory management',
     icon: 'cube-outline',
-    action: () => Alert.alert('Inventory', 'Inventory management active.'),
+    route: 'Inventory',
+  },
+  {
+    id: 'billing_invoices',
+    title: 'Billing & Invoices',
+    subtitle: 'Manage invoices and billing',
+    icon: 'receipt-outline',
+    route: 'BillingInvoices',
+  },
+  {
+    id: 'contact_groups',
+    title: 'Audience Groups',
+    subtitle: 'Manage contact groups & segments',
+    icon: 'people-circle-outline',
+    route: 'ContactGroups',
+  },
+  {
+    id: 'media_library',
+    title: 'Media Library',
+    subtitle: 'Images, docs & template assets',
+    icon: 'images-outline',
+    route: 'MediaLibrary',
+  },
+  {
+    id: 'whatsapp_qr',
+    title: 'QR WhatsApp Web',
+    subtitle: 'Scan QR & auto-responder',
+    icon: 'qr-code-outline',
+    route: 'WhatsAppQr',
+  },
+  {
+    id: 'team_performance',
+    title: 'Performance & Reports',
+    subtitle: 'Agent stats & revenue reports',
+    icon: 'stats-chart-outline',
+    route: 'TeamPerformance',
+  },
+  {
+    id: 'suppliers_purchases',
+    title: 'Suppliers & Purchases',
+    subtitle: 'Vendors & stock-in orders',
+    icon: 'briefcase-outline',
+    route: 'SuppliersPurchases',
+  },
+  {
+    id: 'categories_customers',
+    title: 'Categories & Customers',
+    subtitle: 'Product categories & ledger',
+    icon: 'albums-outline',
+    route: 'CategoriesCustomers',
+  },
+  {
+    id: 'team_management',
+    title: 'Team & Plan Limits',
+    subtitle: 'Members, roles & usage limits',
+    icon: 'people-outline',
+    route: 'TeamManagement',
+  },
+  {
+    id: 'entities_bookings',
+    title: 'Branches & Bookings',
+    subtitle: 'Stores, resources & slots',
+    icon: 'storefront-outline',
+    route: 'EntitiesBookings',
+  },
+  {
+    id: 'workspace_settings',
+    title: 'Workspace & Logs',
+    subtitle: 'Preferences & automation logs',
+    icon: 'options-outline',
+    route: 'WorkspaceSettings',
+  },
+  {
+    id: 'subscription_plans',
+    title: 'Plans & Upgrade',
+    subtitle: 'Manage subscription & pricing',
+    icon: 'ribbon-outline',
+    route: 'SubscriptionPlans',
+  },
+  {
+    id: 'help_support',
+    title: 'Help & Support',
+    subtitle: 'FAQs & support tickets',
+    icon: 'help-circle-outline',
+    route: 'HelpSupport',
   },
   {
     id: 'settings',
@@ -151,7 +235,7 @@ const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
     backgroundColor: '#F8FAFC',
-    paddingTop: Platform.OS === 'android' ? 36 : 0,
+    paddingTop: 0,
   },
   header: {
     flexDirection: 'row',

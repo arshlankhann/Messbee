@@ -1,17 +1,19 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   View,
   Text,
   StyleSheet,
-  SafeAreaView,
   ScrollView,
   TouchableOpacity,
   TextInput,
   Platform,
   Alert,
+  Image,
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { Ionicons } from '@expo/vector-icons';
+import { authService, resolveFileUrl } from '../../services/api';
 
 const SECTIONS = [
   {
@@ -34,6 +36,12 @@ const SECTIONS = [
         title: 'Team Management',
         subtitle: 'Manage members and permissions',
         icon: 'people-outline',
+      },
+      {
+        id: 'billing_invoices',
+        title: 'Billing & Invoices',
+        subtitle: 'Manage credits, invoices and plans',
+        icon: 'receipt-outline',
       },
     ],
   },
@@ -139,6 +147,31 @@ const SECTIONS = [
 
 export default function SettingsScreen({ navigation }) {
   const [searchQuery, setSearchQuery] = useState('');
+  const [user, setUser] = useState(null);
+
+  useEffect(() => {
+    const loadUser = async () => {
+      try {
+        const [u, p] = await Promise.all([
+          authService.getCurrentUser().catch(() => null),
+          authService.getUserProfile().catch(() => null),
+        ]);
+        setUser(p || u);
+      } catch (e) {}
+    };
+    loadUser();
+    const unsub = navigation.addListener('focus', loadUser);
+    return unsub;
+  }, [navigation]);
+
+  const avatarUrl = resolveFileUrl(user?.avatar, true);
+  const displayName = user?.name || user?.businessName || 'MessBee';
+  const initials = displayName
+    .split(' ')
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((w) => w[0].toUpperCase())
+    .join('') || 'MB';
 
   const handleLogout = () => {
     Alert.alert('Log Out', 'Are you sure you want to log out of your MessBee account?', [
@@ -146,7 +179,10 @@ export default function SettingsScreen({ navigation }) {
       {
         text: 'Log Out',
         style: 'destructive',
-        onPress: () => navigation.replace('Login'),
+        onPress: async () => {
+          await authService.logout();
+          navigation.replace('Login');
+        },
       },
     ]);
   };
@@ -157,7 +193,9 @@ export default function SettingsScreen({ navigation }) {
     } else if (item.id === 'personal_info') {
       navigation.navigate('PersonalInfo');
     } else if (item.id === 'team_mgmt') {
-      navigation.navigate('ContactCRM');
+      navigation.navigate('TeamManagement');
+    } else if (item.id === 'billing_invoices') {
+      navigation.navigate('BillingInvoices');
     } else if (item.id === 'whatsapp_config') {
       navigation.navigate('WhatsAppConfig');
     } else if (item.id === 'phone_mgmt') {
@@ -175,9 +213,9 @@ export default function SettingsScreen({ navigation }) {
     } else if (item.id === 'language') {
       Alert.alert('Language', 'MessBee currently defaults to English (United States).');
     } else if (item.id === 'preferences') {
-      Alert.alert('Preferences', 'Preferences are active.');
+      navigation.navigate('WorkspaceSettings');
     } else if (item.id === 'help_support') {
-      Alert.alert('Help & Support', 'Support: support@messbee.com | +91 8181756688');
+      navigation.navigate('HelpSupport');
     } else {
       Alert.alert(item.title, item.subtitle);
     }
@@ -211,14 +249,22 @@ export default function SettingsScreen({ navigation }) {
 
         <View style={styles.headerRight}>
           {/* Notification Bell */}
-          <TouchableOpacity style={styles.bellButton} activeOpacity={0.8}>
+          <TouchableOpacity
+            style={styles.bellButton}
+            onPress={() => navigation.navigate('Notifications')}
+            activeOpacity={0.8}
+          >
             <Ionicons name="notifications-outline" size={20} color="#374151" />
           </TouchableOpacity>
 
           {/* User Avatar Circle */}
-          <View style={styles.userAvatar}>
-            <Text style={styles.userAvatarText}>AK</Text>
-          </View>
+          <TouchableOpacity style={styles.userAvatar} onPress={() => navigation.navigate('PersonalInfo')} activeOpacity={0.8}>
+            {avatarUrl ? (
+              <Image source={{ uri: avatarUrl }} style={{ width: 34, height: 34, borderRadius: 17 }} />
+            ) : (
+              <Text style={styles.userAvatarText}>{initials}</Text>
+            )}
+          </TouchableOpacity>
         </View>
       </View>
 
@@ -304,7 +350,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: 16,
-    paddingTop: Platform.OS === 'android' ? 24 : 10,
+    paddingTop: 10,
     paddingBottom: 14,
     backgroundColor: '#FFFFFF',
   },

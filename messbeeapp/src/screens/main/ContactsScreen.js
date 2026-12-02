@@ -3,7 +3,6 @@ import {
   View,
   Text,
   StyleSheet,
-  SafeAreaView,
   FlatList,
   ScrollView,
   TextInput,
@@ -14,9 +13,10 @@ import {
   RefreshControl,
   Alert,
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { Ionicons } from '@expo/vector-icons';
-import { contactService, labelService } from '../../services/api';
+import { contactService, labelService, chatService } from '../../services/api';
 
 const FILTER_TABS = ['All Contacts', 'Active', 'Inactive', 'Blocked'];
 
@@ -45,7 +45,7 @@ export default function ContactsScreen({ navigation }) {
   // Fetch from real DB / API
   const loadContacts = useCallback(async () => {
     try {
-      const data = await contactService.getContacts();
+      const data = await contactService.getContacts({ limit: 100 });
       if (Array.isArray(data)) {
         const mapped = data.map((item, idx) => {
           const rawName = item.name || item.firstName || `Contact ${idx + 1}`;
@@ -87,7 +87,7 @@ export default function ContactsScreen({ navigation }) {
           return {
             _id: item._id || item.id || `c_${idx}`,
             name: rawName,
-            phone: item.phone || item.phoneNumber || '+91 0000000000',
+            phone: item.whatsapp || item.phone || item.phoneNumber || '',
             email: item.email || '',
             status: statusLabel,
             statusDot,
@@ -257,7 +257,11 @@ export default function ContactsScreen({ navigation }) {
           <Text style={styles.headerTitle}>Contacts</Text>
           <Text style={styles.headerSubtitle}>Manage people, labels, and custom fields.</Text>
         </View>
-        <TouchableOpacity style={styles.gridIconBtn} activeOpacity={0.7}>
+        <TouchableOpacity
+          style={styles.gridIconBtn}
+          onPress={() => navigation.navigate('CrmPipeline')}
+          activeOpacity={0.7}
+        >
           <Ionicons name="grid-outline" size={20} color="#0F172A" />
         </TouchableOpacity>
       </View>
@@ -642,19 +646,27 @@ export default function ContactsScreen({ navigation }) {
 
             <TouchableOpacity
               style={styles.actionMenuRow}
-              onPress={() => {
+              onPress={async () => {
                 const c = selectedContactAction;
                 setSelectedContactAction(null);
-                navigation.navigate('ChatDetail', {
-                  chat: {
-                    _id: c._id,
+                try {
+                  const created = await chatService.createChat({
                     name: c.name,
                     phone: c.phone,
-                    avatarText: c.initials,
-                    avatarBg: '#D1FAE5',
-                    avatarColor: '#065F46',
-                  },
-                });
+                  });
+                  navigation.navigate('ChatDetail', {
+                    chat: {
+                      _id: created?._id || created?.id,
+                      name: created?.name || c.name,
+                      phone: created?.phone || c.phone,
+                      avatarText: c.initials,
+                      avatarBg: '#D1FAE5',
+                      avatarColor: '#065F46',
+                    },
+                  });
+                } catch (err) {
+                  Alert.alert('Error', err?.response?.data?.error || err?.message || 'Could not open chat.');
+                }
               }}
             >
               <Ionicons name="chatbubble-outline" size={18} color="#00875A" style={{ marginRight: 12 }} />
@@ -693,7 +705,7 @@ const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
     backgroundColor: '#F8FAFC',
-    paddingTop: Platform.OS === 'android' ? 36 : 0,
+    paddingTop: 0,
   },
   header: {
     flexDirection: 'row',
@@ -1091,7 +1103,7 @@ const styles = StyleSheet.create({
   modalFullContainer: {
     flex: 1,
     backgroundColor: '#FFFFFF',
-    paddingTop: Platform.OS === 'android' ? 36 : 0,
+    paddingTop: 0,
   },
   importHeader: {
     flexDirection: 'row',

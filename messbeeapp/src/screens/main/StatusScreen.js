@@ -3,7 +3,6 @@ import {
   View,
   Text,
   StyleSheet,
-  SafeAreaView,
   ScrollView,
   TouchableOpacity,
   TextInput,
@@ -14,9 +13,11 @@ import {
   Platform,
   RefreshControl,
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { Ionicons } from '@expo/vector-icons';
 import { statusService, authService } from '../../services/api';
+import MainBottomBar from '../../components/MainBottomBar';
 
 const COLOR_PALETTE = [
   '#00B67A', // Emerald green
@@ -195,7 +196,7 @@ export default function StatusScreen({ navigation }) {
     userProfile?.businessName || userProfile?.name || 'Admission Anytime';
 
   return (
-    <SafeAreaView style={styles.container}>
+    <SafeAreaView style={styles.container} edges={['top', 'left', 'right']}>
       <StatusBar style="dark" />
 
       {/* Header */}
@@ -686,6 +687,7 @@ export default function StatusScreen({ navigation }) {
           </View>
         </View>
       </Modal>
+      <MainBottomBar navigation={navigation} activeTab="More" />
     </SafeAreaView>
   );
 }
@@ -694,7 +696,7 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: '#F8FAFC',
-    paddingTop: Platform.OS === 'android' ? 28 : 0,
+    paddingTop: 0,
   },
   header: {
     flexDirection: 'row',

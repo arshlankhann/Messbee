@@ -3,7 +3,6 @@ import {
   View,
   Text,
   StyleSheet,
-  SafeAreaView,
   ScrollView,
   TouchableOpacity,
   TextInput,
@@ -12,10 +11,12 @@ import {
   Modal,
   ActivityIndicator,
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import * as Clipboard from 'expo-clipboard';
 import { StatusBar } from 'expo-status-bar';
 import { Ionicons } from '@expo/vector-icons';
 import { whatsappConfigService } from '../../services/api';
+import { validateForm } from '../../utils/validation';
 
 export default function WebhookSettingsScreen({ route, navigation }) {
   const initialConfig = route.params?.config || {};
@@ -111,8 +112,13 @@ export default function WebhookSettingsScreen({ route, navigation }) {
   };
 
   const handleSaveWebhook = async () => {
-    if (!draftUrl.trim() || !draftToken.trim()) {
-      Alert.alert('Required Fields', 'Webhook URL and Verify Token cannot be empty.');
+    const { isValid, firstError } = validateForm({
+      webhookUrl: { value: draftUrl, required: true, url: true, label: 'Webhook URL' },
+      verifyToken: { value: draftToken, required: true, minLength: 4, label: 'Verify Token' },
+    });
+
+    if (!isValid) {
+      Alert.alert('Validation Error', firstError);
       return;
     }
 
@@ -429,7 +435,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: 16,
-    paddingTop: Platform.OS === 'android' ? 24 : 10,
+    paddingTop: 10,
     paddingBottom: 14,
     backgroundColor: '#FFFFFF',
     borderBottomWidth: 1,

@@ -3,7 +3,6 @@ import {
   View,
   Text,
   StyleSheet,
-  SafeAreaView,
   ScrollView,
   TouchableOpacity,
   TextInput,
@@ -12,9 +11,11 @@ import {
   RefreshControl,
   Modal,
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { Ionicons } from '@expo/vector-icons';
 import { analyticsService, campaignService, authService } from '../../services/api';
+import QuickBottomBar from '../../components/QuickBottomBar';
 
 const STATUS_FILTERS = ['All', 'Draft', 'Scheduled', 'Processing', 'Completed', 'Failed'];
 const TEMPLATE_CATEGORIES = ['All Templates', 'Marketing', 'Utility', 'Authentication'];
@@ -162,7 +163,7 @@ export default function CampaignAnalyticsScreen({ navigation }) {
     .slice(0, 2) || 'RS';
 
   return (
-    <SafeAreaView style={styles.container}>
+    <SafeAreaView style={styles.container} edges={['top', 'left', 'right']}>
       <StatusBar style="dark" />
 
       {/* Top Header */}
@@ -666,6 +667,7 @@ export default function CampaignAnalyticsScreen({ navigation }) {
           </View>
         </TouchableOpacity>
       </Modal>
+      <QuickBottomBar navigation={navigation} activeTab="Home" />
     </SafeAreaView>
   );
 }
@@ -674,7 +676,7 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: '#F8FAFC',
-    paddingTop: Platform.OS === 'android' ? 28 : 0,
+    paddingTop: 0,
   },
   header: {
     flexDirection: 'row',

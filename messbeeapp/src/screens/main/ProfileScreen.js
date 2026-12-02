@@ -1,18 +1,60 @@
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   View,
   Text,
   StyleSheet,
-  SafeAreaView,
   ScrollView,
   TouchableOpacity,
   Platform,
   Alert,
+  Image,
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { Ionicons } from '@expo/vector-icons';
+import { authService, resolveFileUrl, whatsappConfigService } from '../../services/api';
 
 export default function ProfileScreen({ navigation }) {
+  const [user, setUser] = useState(null);
+  const [waStatus, setWaStatus] = useState({ connected: false, phoneNumber: '' });
+
+  useEffect(() => {
+    const fetchUser = async () => {
+      try {
+        const [u, p, phoneSt] = await Promise.all([
+          authService.getCurrentUser().catch(() => null),
+          authService.getUserProfile().catch(() => null),
+          whatsappConfigService.getPhoneStatus().catch(() => null),
+        ]);
+        setUser(p || u);
+        if (phoneSt) {
+          setWaStatus({
+            connected: Boolean(phoneSt.connected),
+            phoneNumber: phoneSt.phoneNumber || '',
+          });
+        }
+      } catch (err) {
+        console.warn('Profile fetch error:', err.message);
+      }
+    };
+    fetchUser();
+    const unsub = navigation.addListener('focus', fetchUser);
+    return unsub;
+  }, [navigation]);
+
+  const displayName = user?.name || user?.businessName || 'Workspace Member';
+  const subtitle = user?.email && user?.phone
+    ? `${user.phone} • ${user.email}`
+    : (user?.email || user?.phone || 'admin@messbee.com');
+  const initials = displayName
+    .split(' ')
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((w) => w[0].toUpperCase())
+    .join('') || 'MB';
+  const plan = user?.plan ? `${user.plan.toUpperCase()} PLAN` : 'PRO PLAN';
+  const avatarUrl = resolveFileUrl(user?.avatar, true);
+
   const handleLogout = () => {
     Alert.alert('Log Out', 'Are you sure you want to log out of your MessBee account?', [
       { text: 'Cancel', style: 'cancel' },
@@ -47,13 +89,17 @@ export default function ProfileScreen({ navigation }) {
         {/* User Business Card */}
         <View style={styles.userCard}>
           <View style={styles.avatarCircle}>
-            <Text style={styles.avatarText}>AK</Text>
+            {avatarUrl ? (
+              <Image source={{ uri: avatarUrl }} style={{ width: 64, height: 64, borderRadius: 32 }} />
+            ) : (
+              <Text style={styles.avatarText}>{initials}</Text>
+            )}
           </View>
           <View style={styles.userInfoCol}>
-            <Text style={styles.userName}>Arshlan Khan</Text>
-            <Text style={styles.userSubtitle}>+91 8181756688 • admin@messbee.com</Text>
+            <Text style={styles.userName}>{displayName}</Text>
+            <Text style={styles.userSubtitle}>{subtitle}</Text>
             <View style={styles.planBadge}>
-              <Text style={styles.planBadgeText}>PRO PLAN</Text>
+              <Text style={styles.planBadgeText}>{plan}</Text>
             </View>
           </View>
         </View>
@@ -112,7 +158,11 @@ export default function ProfileScreen({ navigation }) {
             </View>
             <View style={styles.menuTextBox}>
               <Text style={styles.menuRowTitle}>WhatsApp Connection</Text>
-              <Text style={styles.menuRowSubtitle}>+91 8181756688 • Active</Text>
+              <Text style={styles.menuRowSubtitle}>
+                {waStatus.connected
+                  ? `${waStatus.phoneNumber ? `${waStatus.phoneNumber} • ` : ''}Active`
+                  : 'Not connected • Tap to configure'}
+              </Text>
             </View>
             <Ionicons name="chevron-forward" size={16} color="#CBD5E1" />
           </TouchableOpacity>
@@ -136,7 +186,7 @@ export default function ProfileScreen({ navigation }) {
           {/* Team Members */}
           <TouchableOpacity
             style={styles.menuRow}
-            onPress={() => navigation.navigate('ContactCRM')}
+            onPress={() => navigation.navigate('TeamManagement')}
             activeOpacity={0.7}
           >
             <View style={[styles.menuIconBox, { backgroundColor: '#F3E8FF' }]}>
@@ -144,15 +194,15 @@ export default function ProfileScreen({ navigation }) {
             </View>
             <View style={styles.menuTextBox}>
               <Text style={styles.menuRowTitle}>Team Management</Text>
-              <Text style={styles.menuRowSubtitle}>4 active members and roles</Text>
+              <Text style={styles.menuRowSubtitle}>Manage team members and roles</Text>
             </View>
             <Ionicons name="chevron-forward" size={16} color="#CBD5E1" />
           </TouchableOpacity>
 
           {/* Help & Support */}
           <TouchableOpacity
-            style={[styles.menuRow, { borderBottomWidth: 0 }]}
-            onPress={() => navigation.navigate('Settings')}
+            style={styles.menuRow}
+            onPress={() => navigation.navigate('HelpSupport')}
             activeOpacity={0.7}
           >
             <View style={[styles.menuIconBox, { backgroundColor: '#FEF3C7' }]}>
@@ -161,6 +211,38 @@ export default function ProfileScreen({ navigation }) {
             <View style={styles.menuTextBox}>
               <Text style={styles.menuRowTitle}>Help & Support</Text>
               <Text style={styles.menuRowSubtitle}>Guides, FAQ and contact support</Text>
+            </View>
+            <Ionicons name="chevron-forward" size={16} color="#CBD5E1" />
+          </TouchableOpacity>
+
+          {/* Privacy Policy */}
+          <TouchableOpacity
+            style={styles.menuRow}
+            onPress={() => navigation.navigate('PrivacyPolicy')}
+            activeOpacity={0.7}
+          >
+            <View style={[styles.menuIconBox, { backgroundColor: '#ECFDF5' }]}>
+              <Ionicons name="shield-checkmark-outline" size={20} color="#00B67A" />
+            </View>
+            <View style={styles.menuTextBox}>
+              <Text style={styles.menuRowTitle}>Privacy Policy</Text>
+              <Text style={styles.menuRowSubtitle}>Data protection & security practices</Text>
+            </View>
+            <Ionicons name="chevron-forward" size={16} color="#CBD5E1" />
+          </TouchableOpacity>
+
+          {/* Terms & Conditions */}
+          <TouchableOpacity
+            style={[styles.menuRow, { borderBottomWidth: 0 }]}
+            onPress={() => navigation.navigate('TermsConditions')}
+            activeOpacity={0.7}
+          >
+            <View style={[styles.menuIconBox, { backgroundColor: '#F1F5F9' }]}>
+              <Ionicons name="document-text-outline" size={20} color="#475569" />
+            </View>
+            <View style={styles.menuTextBox}>
+              <Text style={styles.menuRowTitle}>Terms & Conditions</Text>
+              <Text style={styles.menuRowSubtitle}>Service terms & Meta compliance rules</Text>
             </View>
             <Ionicons name="chevron-forward" size={16} color="#CBD5E1" />
           </TouchableOpacity>
@@ -188,7 +270,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: 20,
-    paddingTop: Platform.OS === 'android' ? 24 : 10,
+    paddingTop: 10,
     paddingBottom: 14,
     backgroundColor: '#FFFFFF',
     borderBottomWidth: 1,

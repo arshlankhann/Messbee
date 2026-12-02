@@ -3,7 +3,6 @@ import {
   View,
   Text,
   StyleSheet,
-  SafeAreaView,
   ScrollView,
   TouchableOpacity,
   TextInput,
@@ -13,6 +12,7 @@ import {
   Platform,
   RefreshControl,
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { Ionicons } from '@expo/vector-icons';
 import { quickReplyService } from '../../services/api';
@@ -268,7 +268,10 @@ export default function QuickRepliesScreen({ navigation }) {
                     >
                       <Ionicons name="trash-outline" size={17} color="#EF4444" />
                     </TouchableOpacity>
-                    <TouchableOpacity style={styles.actionIconBtn}>
+                    <TouchableOpacity
+                      style={styles.actionIconBtn}
+                      onPress={() => setPreviewReply(reply)}
+                    >
                       <Ionicons name="ellipsis-horizontal" size={17} color="#94A3B8" />
                     </TouchableOpacity>
                   </View>
@@ -413,7 +416,7 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: '#F8FAFC',
-    paddingTop: Platform.OS === 'android' ? 28 : 0,
+    paddingTop: 0,
   },
   header: {
     flexDirection: 'row',

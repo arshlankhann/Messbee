@@ -1,27 +1,124 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   View,
   Text,
   StyleSheet,
-  SafeAreaView,
   ScrollView,
   TouchableOpacity,
   TextInput,
   Platform,
   Alert,
+  ActivityIndicator,
+  Image,
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { Ionicons } from '@expo/vector-icons';
+import * as ImagePicker from 'expo-image-picker';
+import { authService, resolveFileUrl } from '../../services/api';
+import { validateForm } from '../../utils/validation';
 
 export default function PersonalInfoScreen({ navigation }) {
-  const [name, setName] = useState('Arshlan Khan');
-  const [email, setEmail] = useState('admin@messbee.com');
-  const [phone, setPhone] = useState('+91 8181756688');
-  const [role, setRole] = useState('Administrator / Owner');
+  const [name, setName] = useState('');
+  const [email, setEmail] = useState('');
+  const [phone, setPhone] = useState('');
+  const [role, setRole] = useState('Workspace Member');
+  const [avatarUrl, setAvatarUrl] = useState(null);
+  const [uploadingAvatar, setUploadingAvatar] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
 
-  const handleSave = () => {
-    Alert.alert('Saved', 'Personal information updated successfully!');
+  useEffect(() => {
+    loadUserData();
+  }, []);
+
+  const loadUserData = async () => {
+    try {
+      setLoading(true);
+      const [user, profile] = await Promise.all([
+        authService.getCurrentUser().catch(() => null),
+        authService.getUserProfile().catch(() => null),
+      ]);
+
+      const activeUser = user || profile;
+      if (activeUser) {
+        setName(activeUser.name || activeUser.fullName || '');
+        setEmail(activeUser.email || activeUser.emailId || '');
+        setPhone(activeUser.phone || activeUser.mobileNumber || '');
+        setRole(activeUser.role || (activeUser.isAdmin ? 'Administrator / Owner' : 'Team Member'));
+        setAvatarUrl(resolveFileUrl(activeUser.avatar, true));
+      }
+    } catch (err) {
+      console.warn('loadUserData error:', err.message);
+    } finally {
+      setLoading(false);
+    }
   };
+
+  const handleSave = async () => {
+    const { isValid, firstError } = validateForm({
+      name: { value: name, required: true, minLength: 2, label: 'Full Name' },
+      email: { value: email, required: true, email: true, label: 'Email Address' },
+      phone: { value: phone, phone: true, label: 'Phone Number' },
+    });
+
+    if (!isValid) {
+      Alert.alert('Validation Error', firstError);
+      return;
+    }
+
+    try {
+      setSaving(true);
+      await authService.updateUserProfile({
+        name: name.trim(),
+        email: email.trim(),
+        phone: phone.trim(),
+      });
+      Alert.alert('Success', 'Personal information updated successfully!');
+    } catch (err) {
+      Alert.alert('Error', err?.response?.data?.message || 'Failed to update personal information.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handlePickAvatar = async () => {
+    try {
+      const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (!perm.granted) {
+        Alert.alert('Permission Required', 'Please allow photo library access to change your avatar.');
+        return;
+      }
+      const res = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ['images'],
+        allowsEditing: true,
+        aspect: [1, 1],
+        quality: 0.8,
+      });
+      if (res.canceled || !res.assets?.length) return;
+
+      const asset = res.assets[0];
+      setAvatarUrl(asset.uri);
+      setUploadingAvatar(true);
+      const updated = await authService.uploadAvatar(asset);
+      const serverAvatar = resolveFileUrl(updated?.avatar, true);
+      if (serverAvatar) setAvatarUrl(serverAvatar);
+      Alert.alert('Success', 'Profile photo updated!');
+    } catch (err) {
+      Alert.alert('Upload Failed', err?.response?.data?.message || err?.message || 'Could not upload avatar.');
+    } finally {
+      setUploadingAvatar(false);
+    }
+  };
+
+  const initials = name
+    ? name
+        .split(' ')
+        .filter(Boolean)
+        .slice(0, 2)
+        .map((n) => n[0].toUpperCase())
+        .join('')
+    : 'MB';
 
   return (
     <SafeAreaView style={styles.container}>
@@ -37,8 +134,12 @@ export default function PersonalInfoScreen({ navigation }) {
           <Ionicons name="chevron-back" size={24} color="#0F172A" />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>Personal Information</Text>
-        <TouchableOpacity style={styles.saveHeaderBtn} onPress={handleSave}>
-          <Text style={styles.saveHeaderText}>Save</Text>
+        <TouchableOpacity style={styles.saveHeaderBtn} onPress={handleSave} disabled={saving}>
+          {saving ? (
+            <ActivityIndicator size="small" color="#00B67A" />
+          ) : (
+            <Text style={styles.saveHeaderText}>Save</Text>
+          )}
         </TouchableOpacity>
       </View>
 
@@ -46,14 +147,36 @@ export default function PersonalInfoScreen({ navigation }) {
         showsVerticalScrollIndicator={false}
         contentContainerStyle={styles.scrollContent}
       >
+        {loading && (
+          <View style={{ paddingVertical: 12, alignItems: 'center' }}>
+            <ActivityIndicator size="small" color="#00875A" />
+            <Text style={{ marginTop: 6, fontSize: 13, color: '#64748B' }}>Loading user details...</Text>
+          </View>
+        )}
+
         {/* User Avatar Big */}
         <View style={styles.avatarSection}>
           <View style={styles.avatarCircle}>
-            <Text style={styles.avatarText}>AK</Text>
+            {avatarUrl ? (
+              <Image source={{ uri: avatarUrl }} style={{ width: 84, height: 84, borderRadius: 42 }} />
+            ) : (
+              <Text style={styles.avatarText}>{initials}</Text>
+            )}
           </View>
-          <TouchableOpacity style={styles.changePhotoBtn} activeOpacity={0.8}>
-            <Ionicons name="camera-outline" size={16} color="#00B67A" />
-            <Text style={styles.changePhotoText}>Change Avatar</Text>
+          <TouchableOpacity
+            style={styles.changePhotoBtn}
+            activeOpacity={0.8}
+            onPress={handlePickAvatar}
+            disabled={uploadingAvatar}
+          >
+            {uploadingAvatar ? (
+              <ActivityIndicator size="small" color="#00B67A" />
+            ) : (
+              <>
+                <Ionicons name="camera-outline" size={16} color="#00B67A" />
+                <Text style={styles.changePhotoText}>Change Avatar</Text>
+              </>
+            )}
           </TouchableOpacity>
         </View>
 
@@ -125,7 +248,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: 16,
-    paddingTop: Platform.OS === 'android' ? 24 : 10,
+    paddingTop: 10,
     paddingBottom: 14,
     backgroundColor: '#FFFFFF',
     borderBottomWidth: 1,

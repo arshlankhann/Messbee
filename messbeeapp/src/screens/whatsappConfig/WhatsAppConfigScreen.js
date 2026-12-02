@@ -3,7 +3,6 @@ import {
   View,
   Text,
   StyleSheet,
-  SafeAreaView,
   ScrollView,
   TouchableOpacity,
   Platform,
@@ -13,6 +12,7 @@ import {
   Modal,
   Switch,
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { Ionicons } from '@expo/vector-icons';
 import { whatsappConfigService } from '../../services/api';
@@ -21,16 +21,16 @@ export default function WhatsAppConfigScreen({ navigation, route }) {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [connectionStatus, setConnectionStatus] = useState('Active');
+  const [connectionStatus, setConnectionStatus] = useState('Checking...');
   const [lastSync, setLastSync] = useState('just now');
-  const [lastSyncTime, setLastSyncTime] = useState('Today, 10:42 AM');
+  const [lastSyncTime, setLastSyncTime] = useState('Not synced yet');
 
   const [config, setConfig] = useState({
-    businessAccountId: '102938475610293',
-    phoneNumberId: '107654321098765',
-    accessToken: 'EAAGNO4XZC5ZB8BOZBZ89vZCz029...',
-    webhookUrl: 'https://api.messbee.com/webhooks/whatsapp',
-    verifyToken: 'messbee_verify_token_2026',
+    businessAccountId: '',
+    phoneNumberId: '',
+    accessToken: '',
+    webhookUrl: 'https://webservices.messbee.com/api/whatsapp/webhook',
+    verifyToken: '',
     events: {
       messages: true,
       messageStatus: true,
@@ -84,20 +84,23 @@ export default function WhatsAppConfigScreen({ navigation, route }) {
       if (data && typeof data === 'object') {
         setConfig((prev) => ({
           ...prev,
-          businessAccountId: data.businessAccountId || prev.businessAccountId,
-          phoneNumberId: data.phoneNumberId || prev.phoneNumberId,
-          accessToken: data.accessToken || prev.accessToken,
+          businessAccountId: data.businessAccountId || '',
+          phoneNumberId: data.phoneNumberId || '',
+          accessToken: data.accessToken || '',
           webhookUrl: data.webhookUrl || prev.webhookUrl,
-          verifyToken: data.verifyToken || prev.verifyToken,
+          verifyToken: data.verifyToken || '',
           events: data.events ? { ...prev.events, ...data.events } : prev.events,
           apiVersion: data.apiVersion || prev.apiVersion,
         }));
-        if (data.phoneNumberId && data.accessToken) {
-          setConnectionStatus('Active');
-        }
+        const isConn = Boolean(data.connected || (data.phoneNumberId && data.accessToken));
+        setConnectionStatus(isConn ? 'Active' : 'Disconnected');
+        setLastSyncTime(new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }));
+      } else {
+        setConnectionStatus('Disconnected');
       }
     } catch (err) {
       console.warn('Failed to load whatsapp config:', err.message);
+      setConnectionStatus('Disconnected');
     } finally {
       setLoading(false);
     }
@@ -651,7 +654,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: 16,
-    paddingTop: Platform.OS === 'android' ? 24 : 10,
+    paddingTop: 10,
     paddingBottom: 14,
     backgroundColor: '#FFFFFF',
     borderBottomWidth: 1,

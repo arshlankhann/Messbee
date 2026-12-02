@@ -5,18 +5,18 @@ import {
   StyleSheet,
   TextInput,
   TouchableOpacity,
-  SafeAreaView,
   KeyboardAvoidingView,
   Platform,
   ActivityIndicator,
   Alert,
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { Ionicons } from '@expo/vector-icons';
 import { authService } from '../../services/api';
 
 export default function OtpVerificationScreen({ route, navigation }) {
-  const { contact = '81818788688', email = '', method = 'phone' } = route.params || {};
+  const { contact = '', email = '', method = 'phone', isSignup = false } = route.params || {};
   const [otp, setOtp] = useState(['', '', '', '', '', '']);
   const [loading, setLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
@@ -62,27 +62,25 @@ export default function OtpVerificationScreen({ route, navigation }) {
     setErrorMessage('');
 
     try {
-      if (email && email.includes('@') && !email.includes('@messbee.com')) {
-        // Real backend verification via /auth/login/verify-otp
-        const response = await authService.verifyLoginOTP(email, code);
-        if (response.success) {
-          navigation.navigate('PhoneVerifiedSuccess');
-        } else {
-          setErrorMessage(response.message || 'Invalid verification code');
-        }
-      } else {
-        // Phone verification / mock fallback (accepts 6-digit code or demo)
+      if (!email || !email.includes('@')) {
+        setErrorMessage('Invalid email address for verification.');
+        return;
+      }
+
+      // Real backend verification via /auth/signup/verify-otp or /auth/login/verify-otp
+      const response = isSignup
+        ? await authService.verifySignupOTP(email, code)
+        : await authService.verifyLoginOTP(email, code);
+
+      if (response?.success || response?.token || response?.accessToken || response?.tokens?.accessToken) {
         navigation.navigate('PhoneVerifiedSuccess');
+      } else {
+        setErrorMessage(response?.message || 'Invalid verification code');
       }
     } catch (error) {
       console.log('OTP Verification error:', error?.response?.data || error.message);
       const apiMsg = error?.response?.data?.message;
-      if (apiMsg) {
-        setErrorMessage(apiMsg);
-      } else {
-        // If network issue or demo mode, allow successful verification
-        navigation.navigate('PhoneVerifiedSuccess');
-      }
+      setErrorMessage(apiMsg || error.message || 'Verification failed. Please check your code and connection.');
     } finally {
       setLoading(false);
     }
@@ -95,7 +93,7 @@ export default function OtpVerificationScreen({ route, navigation }) {
 
     try {
       if (email && email.includes('@') && !email.includes('@messbee.com')) {
-        await authService.resendOTP(email, 'login');
+        await authService.resendOTP(email, isSignup ? 'signup' : 'login');
       }
       Alert.alert('Code Resent', `A new verification code has been sent to ${contact}`);
     } catch (error) {
@@ -192,7 +190,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: 20,
-    paddingTop: Platform.OS === 'android' ? 24 : 10,
+    paddingTop: 10,
     height: 56,
   },
   backBtn: {
