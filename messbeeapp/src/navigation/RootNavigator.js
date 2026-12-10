@@ -27,6 +27,7 @@ import ProfileScreen from '../screens/main/ProfileScreen';
 import BusinessProfileScreen from '../screens/main/BusinessProfileScreen';
 import PersonalInfoScreen from '../screens/main/PersonalInfoScreen';
 import ApiManagementScreen from '../screens/main/ApiManagementScreen';
+import ApiStatusScreen from '../screens/main/ApiStatusScreen';
 import SecuritySettingsScreen from '../screens/main/SecuritySettingsScreen';
 import NotificationsSettingsScreen from '../screens/main/NotificationsSettingsScreen';
 import CustomFieldsScreen from '../screens/main/CustomFieldsScreen';
@@ -42,6 +43,7 @@ import MessageAnalyticsScreen from '../screens/analytics/MessageAnalyticsScreen'
 import TemplateAnalyticsScreen from '../screens/analytics/TemplateAnalyticsScreen';
 import CampaignAnalyticsScreen from '../screens/analytics/CampaignAnalyticsScreen';
 import GrowthOpportunityScreen from '../screens/analytics/GrowthOpportunityScreen';
+import WhatsAppPricingScreen from '../screens/analytics/WhatsAppPricingScreen';
 import TemplateVariablesScreen from '../screens/main/TemplateVariablesScreen';
 import ConfirmSendTemplateScreen from '../screens/main/ConfirmSendTemplateScreen';
 import TemplateSuccessScreen from '../screens/main/TemplateSuccessScreen';
@@ -192,6 +194,7 @@ export default function RootNavigator() {
         <Stack.Screen name="BusinessProfile" component={BusinessProfileScreen} />
         <Stack.Screen name="PersonalInfo" component={PersonalInfoScreen} />
         <Stack.Screen name="ApiManagement" component={GuardedApiManagementScreen} />
+        <Stack.Screen name="ApiStatus" component={ApiStatusScreen} />
         <Stack.Screen name="SecuritySettings" component={SecuritySettingsScreen} />
         <Stack.Screen name="NotificationsSettings" component={NotificationsSettingsScreen} />
         <Stack.Screen name="AnalyticsOverview" component={AnalyticsOverviewScreen} />
@@ -200,6 +203,7 @@ export default function RootNavigator() {
         <Stack.Screen name="TemplateAnalytics" component={GuardedTemplateAnalyticsScreen} />
         <Stack.Screen name="CampaignAnalytics" component={GuardedCampaignAnalyticsScreen} />
         <Stack.Screen name="GrowthOpportunity" component={GrowthOpportunityScreen} />
+        <Stack.Screen name="WhatsAppPricing" component={WhatsAppPricingScreen} />
         <Stack.Screen name="TemplateVariables" component={GuardedTemplateVariablesScreen} />
         <Stack.Screen name="ConfirmSendTemplate" component={GuardedConfirmSendTemplateScreen} />
         <Stack.Screen name="TemplateSuccess" component={GuardedTemplateSuccessScreen} />
