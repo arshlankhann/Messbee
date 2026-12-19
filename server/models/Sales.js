@@ -8,6 +8,7 @@ const salesSchema = new mongoose.Schema({
     index: true
   },
   customer: { type: mongoose.Schema.Types.ObjectId, ref: 'Customer', required: true },
+  warehouse: { type: mongoose.Schema.Types.ObjectId, ref: 'Warehouse' },
   invoiceNumber: { type: String, required: true },
   salesDate: { type: Date, required: true, default: Date.now },
   products: [{
@@ -19,6 +20,10 @@ const salesSchema = new mongoose.Schema({
     total: { type: Number, required: true }
   }],
   grandTotal: { type: Number, required: true },
+  paidAmount: { type: Number, default: 0, min: 0 },
+  balanceAmount: { type: Number, default: 0, min: 0 },
+  paymentStatus: { type: String, enum: ['unpaid', 'partially_paid', 'paid'], default: 'unpaid' },
+  status: { type: String, enum: ['draft', 'posted', 'cancelled', 'partially_returned', 'returned'], default: 'posted' },
   pdfUrl: { type: String }, // To store generated invoice PDF
   notes: { type: String }
 }, { timestamps: true });

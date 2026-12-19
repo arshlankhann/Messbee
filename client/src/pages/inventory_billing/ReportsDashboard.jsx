@@ -1,7 +1,9 @@
+import { loadProducts } from '../../services/inventoryApi';
 import React, { useState, useEffect } from 'react';
 import axios from '../../context/axios';
 import { useParams, useNavigate } from 'react-router-dom';
 import Chart from 'react-apexcharts';
+import { toast } from 'react-toastify';
 
 const ReportsDashboard = () => {
   const { tab } = useParams();
@@ -15,40 +17,88 @@ const ReportsDashboard = () => {
   const [salesReport, setSalesReport] = useState([]);
   const [purchaseReport, setPurchaseReport] = useState([]);
   const [products, setProducts] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [startDate, setStartDate] = useState('');
+  const [endDate, setEndDate] = useState('');
+  const [reportSearch, setReportSearch] = useState('');
+  const [inventoryReport, setInventoryReport] = useState({
+    summary: {
+      totalProducts: 0,
+      totalUnits: 0,
+      purchaseValuation: 0,
+      sellingValuation: 0,
+      lowStockCount: 0,
+      outOfStockCount: 0,
+      warehouseCount: 0
+    },
+    inventoryItems: [],
+    warehouseSummary: [],
+    batchSummary: { expired: [], expiring30: [], expiring60: [], expiring90: [], healthy: [] }
+  });
 
   useEffect(() => {
     fetchDashboardData();
-  }, []);
+  }, [startDate, endDate]);
+
+  const applyPresetRange = (preset) => {
+    const now = new Date();
+    const fmt = (d) => d.toISOString().slice(0, 10);
+    if (preset === 'all') {
+      setStartDate('');
+      setEndDate('');
+    } else if (preset === 'today') {
+      const t = fmt(now);
+      setStartDate(t);
+      setEndDate(t);
+    } else if (preset === 'week') {
+      const start = new Date(now);
+      start.setDate(now.getDate() - 6);
+      setStartDate(fmt(start));
+      setEndDate(fmt(now));
+    } else if (preset === 'month') {
+      const start = new Date(now.getFullYear(), now.getMonth(), 1);
+      setStartDate(fmt(start));
+      setEndDate(fmt(now));
+    }
+  };
 
   const fetchDashboardData = async () => {
+    setLoading(true);
     try {
-      const [statsRes, salesRes, purchaseRes, productsRes] = await Promise.all([
+      const dateParams = startDate && endDate ? `?startDate=${encodeURIComponent(startDate)}&endDate=${encodeURIComponent(endDate)}` : '';
+      const [statsRes, salesRes, purchaseRes, productsRes, inventoryRes] = await Promise.all([
         axios.get('/reports/dashboard', { withCredentials: true }),
-        axios.get('/reports/sales', { withCredentials: true }),
-        axios.get('/reports/purchases', { withCredentials: true }),
-        axios.get('/products?limit=1000', { withCredentials: true }).catch(() => ({ data: { data: [] } }))
+        axios.get(`/reports/sales${dateParams}`, { withCredentials: true }),
+        axios.get(`/reports/purchases${dateParams}`, { withCredentials: true }),
+        loadProducts(true).catch(() => []),
+        axios.get('/reports/inventory', { withCredentials: true }).catch(() => ({ data: { data: null } }))
       ]);
       setStats(statsRes.data.data);
-      setSalesReport(salesRes.data.data);
-      setPurchaseReport(purchaseRes.data.data);
-      setProducts(productsRes.data.data || []);
+      setSalesReport(salesRes.data.data || []);
+      setPurchaseReport(purchaseRes.data.data || []);
+      setProducts(productsRes);
+      if (inventoryRes.data.data) setInventoryReport(inventoryRes.data.data);
     } catch (err) {
-      console.error(err);
+      toast.error(err?.response?.data?.message || 'Failed to load reports data');
+    } finally {
+      setLoading(false);
     }
   };
 
   const exportToCSV = (data, filename) => {
-    if (!data || !data.length) return;
+    if (!data || !data.length) return toast.info('No data to export');
     const headers = Object.keys(data[0]).join(',');
-    const rows = data.map(obj => Object.values(obj).map(v => `"${v}"`).join(','));
-    const csvContent = "data:text/csv;charset=utf-8," + [headers, ...rows].join("\n");
-    const encodedUri = encodeURI(csvContent);
-    const link = document.createElement("a");
-    link.setAttribute("href", encodedUri);
-    link.setAttribute("download", filename);
+    const rows = data.map(obj => Object.values(obj).map(v => `"${String(v ?? '').replace(/"/g, '""')}"`).join(','));
+    const csvContent = [headers, ...rows].join('\n');
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.setAttribute('download', filename);
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
+    URL.revokeObjectURL(url);
   };
 
   const exportSales = () => {
@@ -76,7 +126,7 @@ const ReportsDashboard = () => {
     const formatted = products.map(item => ({
       'Product Name': item.name,
       'SKU': item.sku,
-      'Stock Status': item.currentStock <= item.lowStockThreshold ? (item.currentStock === 0 ? 'Out of Stock' : 'Low Stock') : 'In Stock',
+      'Stock Status': item.currentStock <= 0 ? 'Out of Stock' : (item.currentStock <= item.minimumStock ? 'Low Stock' : 'In Stock'),
       'Current Stock': item.currentStock,
       'Purchase Price (INR)': item.purchasePrice,
       'Selling Price (INR)': item.sellingPrice
@@ -223,112 +273,319 @@ const ReportsDashboard = () => {
     </>
   );
 
-  const renderSales = () => (
-    <div className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden flex flex-col">
-      <div className="p-4 border-b border-slate-200 bg-white flex justify-between items-center">
-        <h2 className="font-bold text-base text-slate-800">Sales Report</h2>
-        <button onClick={exportSales} className="text-xs font-semibold bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border border-emerald-200 px-3 py-1.5 rounded-lg transition-colors">Export CSV</button>
+  const q = reportSearch.trim().toLowerCase();
+  const filteredSalesReport = salesReport.filter(item =>
+    !q || String(item.productInfo?.name || '').toLowerCase().includes(q) || String(item.productInfo?.sku || '').toLowerCase().includes(q)
+  );
+  const filteredPurchaseReport = purchaseReport.filter(item =>
+    !q || String(item.productInfo?.name || '').toLowerCase().includes(q) || String(item.productInfo?.sku || '').toLowerCase().includes(q)
+  );
+
+  const renderFilterToolbar = (onExport) => (
+    <div className="p-4 border-b border-slate-200 bg-slate-50/50 flex flex-wrap items-center justify-between gap-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <input
+          type="text"
+          value={reportSearch}
+          onChange={(e) => setReportSearch(e.target.value)}
+          placeholder="Search product or SKU..."
+          className="px-3 py-1.5 text-xs border border-slate-200 rounded-lg bg-white outline-none focus:border-emerald-500 w-48"
+        />
+        <input
+          type="date"
+          value={startDate}
+          onChange={(e) => setStartDate(e.target.value)}
+          className="px-2.5 py-1.5 text-xs border border-slate-200 rounded-lg bg-white outline-none focus:border-emerald-500"
+          aria-label="Start Date"
+        />
+        <span className="text-xs text-slate-400">to</span>
+        <input
+          type="date"
+          value={endDate}
+          onChange={(e) => setEndDate(e.target.value)}
+          className="px-2.5 py-1.5 text-xs border border-slate-200 rounded-lg bg-white outline-none focus:border-emerald-500"
+          aria-label="End Date"
+        />
+        <div className="flex items-center gap-1">
+          {[['all', 'All'], ['today', 'Today'], ['week', '7D'], ['month', 'Month']].map(([k, lbl]) => (
+            <button
+              key={k}
+              type="button"
+              onClick={() => applyPresetRange(k)}
+              className="px-2 py-1 text-[11px] font-semibold text-slate-600 bg-white border border-slate-200 hover:bg-slate-100 rounded-md transition-colors"
+            >
+              {lbl}
+            </button>
+          ))}
+        </div>
       </div>
-      <div className="overflow-x-auto">
-        <table className="w-full text-left border-collapse">
-          <thead>
-            <tr className="bg-slate-50/80 border-b border-slate-200 text-slate-600 text-xs font-semibold uppercase tracking-wider">
-              <th className="px-4 py-3.5">Product Name</th>
-              <th className="px-4 py-3.5">SKU</th>
-              <th className="px-4 py-3.5 text-right">Qty Sold</th>
-              <th className="px-4 py-3.5 text-right">GST Collected</th>
-              <th className="px-4 py-3.5 text-right">Total Revenue</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-slate-100 text-sm">
-            {salesReport.map(item => (
-              <tr key={item._id} className="hover:bg-slate-50/60 transition-colors">
-                <td className="px-4 py-3.5 font-semibold text-slate-800 text-sm">{item.productInfo?.name}</td>
-                <td className="px-4 py-3.5 text-slate-500 text-xs font-mono">{item.productInfo?.sku}</td>
-                <td className="px-4 py-3.5 text-right font-medium text-slate-700 text-sm">{item.totalQuantitySold}</td>
-                <td className="px-4 py-3.5 text-right text-slate-600 text-sm">₹{(item.totalGST || 0).toLocaleString()}</td>
-                <td className="px-4 py-3.5 text-right text-[#10B981] font-bold text-sm">₹{item.totalRevenue.toLocaleString()}</td>
-              </tr>
-            ))}
-            {salesReport.length === 0 && <tr><td colSpan="5" className="p-8 text-center text-sm font-medium text-slate-400">No sales data available</td></tr>}
-          </tbody>
-        </table>
+      <div className="flex items-center gap-2">
+        <button
+          type="button"
+          onClick={fetchDashboardData}
+          disabled={loading}
+          className="text-xs font-semibold bg-white text-slate-700 hover:bg-slate-100 border border-slate-200 px-3 py-1.5 rounded-lg transition-colors"
+        >
+          {loading ? 'Loading...' : 'Refresh'}
+        </button>
+        <button onClick={onExport} className="text-xs font-semibold bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border border-emerald-200 px-3 py-1.5 rounded-lg transition-colors">Export CSV</button>
       </div>
     </div>
   );
 
-  const renderPurchases = () => (
-    <div className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden flex flex-col">
-      <div className="p-4 border-b border-slate-200 bg-white flex justify-between items-center">
-        <h2 className="font-bold text-base text-slate-800">Purchase Report</h2>
-        <button onClick={exportPurchases} className="text-xs font-semibold bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border border-emerald-200 px-3 py-1.5 rounded-lg transition-colors">Export CSV</button>
-      </div>
-      <div className="overflow-x-auto">
-        <table className="w-full text-left border-collapse">
-          <thead>
-            <tr className="bg-slate-50/80 border-b border-slate-200 text-slate-600 text-xs font-semibold uppercase tracking-wider">
-              <th className="px-4 py-3.5">Product Name</th>
-              <th className="px-4 py-3.5">SKU</th>
-              <th className="px-4 py-3.5 text-right">Qty Purchased</th>
-              <th className="px-4 py-3.5 text-right">Total Spent</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-slate-100 text-sm">
-            {purchaseReport.map(item => (
-              <tr key={item._id} className="hover:bg-slate-50/60 transition-colors">
-                <td className="px-4 py-3.5 font-semibold text-slate-800 text-sm">{item.productInfo?.name}</td>
-                <td className="px-4 py-3.5 text-slate-500 text-xs font-mono">{item.productInfo?.sku}</td>
-                <td className="px-4 py-3.5 text-right font-medium text-slate-700 text-sm">{item.totalQuantityPurchased}</td>
-                <td className="px-4 py-3.5 text-right text-rose-600 font-bold text-sm">₹{item.totalSpent.toLocaleString()}</td>
+  const renderSales = () => {
+    const totalQty = filteredSalesReport.reduce((s, r) => s + Number(r.totalQuantitySold || 0), 0);
+    const totalRev = filteredSalesReport.reduce((s, r) => s + Number(r.totalRevenue || 0), 0);
+    const totalGst = filteredSalesReport.reduce((s, r) => s + Number(r.totalGST || 0), 0);
+    const topSales = filteredSalesReport.slice(0, 8);
+    const salesChartOptions = {
+      chart: { type: 'bar', toolbar: { show: false }, fontFamily: 'Urbanist, sans-serif' },
+      colors: ['#10B981', '#3B82F6', '#6366F1', '#F59E0B', '#EC4899', '#14B8A6', '#8B5CF6', '#64748B'],
+      plotOptions: { bar: { horizontal: true, distributed: true, borderRadius: 6, barHeight: '28px' } },
+      legend: { show: false },
+      dataLabels: { enabled: true, formatter: v => `₹${Number(v || 0).toLocaleString()}`, style: { fontSize: '11px', colors: ['#fff'] } },
+      xaxis: { categories: topSales.map(i => (i.productInfo?.name || 'Item').slice(0, 18)), labels: { formatter: v => `₹${Number(v || 0).toLocaleString()}`, style: { fontSize: '11px', colors: '#64748B' } } },
+      yaxis: { labels: { style: { fontSize: '12px', fontWeight: 600, colors: '#334155' } } },
+      tooltip: { y: { formatter: v => `₹${Number(v || 0).toLocaleString()}` } },
+      grid: { borderColor: '#F1F5F9' }
+    };
+    const salesChartSeries = [{ name: 'Revenue', data: topSales.map(i => Number(i.totalRevenue || 0)) }];
+    const salesDonutOptions = {
+      chart: { type: 'donut', fontFamily: 'Urbanist, sans-serif' },
+      labels: topSales.map(i => (i.productInfo?.name || 'Item').slice(0, 18)),
+      colors: ['#10B981', '#3B82F6', '#6366F1', '#F59E0B', '#EC4899', '#14B8A6', '#8B5CF6', '#64748B'],
+      legend: { position: 'bottom', fontSize: '11px' },
+      dataLabels: { enabled: true, formatter: (val) => `${val.toFixed(0)}%` },
+      plotOptions: { pie: { donut: { size: '64%', labels: { show: true, total: { show: true, label: 'Revenue', formatter: () => `₹${totalRev.toLocaleString()}` } } } } },
+      tooltip: { y: { formatter: v => `₹${Number(v || 0).toLocaleString()}` } }
+    };
+    const salesDonutSeries = topSales.map(i => Number(i.totalRevenue || 0));
+
+    return (
+    <div className="space-y-5">
+      <div className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden flex flex-col">
+        <div className="p-4 border-b border-slate-200 bg-white flex flex-wrap justify-between items-center gap-3">
+          <div>
+            <h2 className="font-bold text-base text-slate-800">Sales Report</h2>
+            <p className="text-xs text-slate-500 mt-0.5">
+              {filteredSalesReport.length} products · {totalQty} units sold · Revenue <strong className="text-emerald-700">₹{totalRev.toLocaleString()}</strong> · GST ₹{totalGst.toLocaleString()}
+            </p>
+          </div>
+        </div>
+        {renderFilterToolbar(exportSales)}
+        {topSales.length > 0 && (
+          <div className="p-4 border-b border-slate-100 bg-white grid grid-cols-1 lg:grid-cols-12 gap-5 items-center">
+            <div className="lg:col-span-8">
+              <p className="text-xs font-bold uppercase tracking-wider text-slate-400 mb-2">Top Selling Products (Revenue)</p>
+              <Chart options={salesChartOptions} series={salesChartSeries} type="bar" height={Math.max(160, topSales.length * 44)} />
+            </div>
+            <div className="lg:col-span-4 border-t lg:border-t-0 lg:border-l border-slate-100 pt-4 lg:pt-0 lg:pl-4">
+              <p className="text-xs font-bold uppercase tracking-wider text-slate-400 mb-2">Revenue Share</p>
+              <Chart options={salesDonutOptions} series={salesDonutSeries} type="donut" height={220} />
+            </div>
+          </div>
+        )}
+        <div className="overflow-x-auto">
+          <table className="w-full text-left border-collapse">
+            <thead>
+              <tr className="bg-slate-50/80 border-b border-slate-200 text-slate-600 text-xs font-semibold uppercase tracking-wider">
+                <th className="px-4 py-3.5">Product Name</th>
+                <th className="px-4 py-3.5">SKU</th>
+                <th className="px-4 py-3.5 text-right">Qty Sold</th>
+                <th className="px-4 py-3.5 text-right">GST Collected</th>
+                <th className="px-4 py-3.5 text-right">Total Revenue</th>
               </tr>
-            ))}
-            {purchaseReport.length === 0 && <tr><td colSpan="4" className="p-8 text-center text-sm font-medium text-slate-400">No purchase data available</td></tr>}
-          </tbody>
-        </table>
+            </thead>
+            <tbody className="divide-y divide-slate-100 text-sm">
+              {filteredSalesReport.map(item => (
+                <tr key={item._id} className="hover:bg-slate-50/60 transition-colors">
+                  <td className="px-4 py-3.5 font-semibold text-slate-800 text-sm">{item.productInfo?.name}</td>
+                  <td className="px-4 py-3.5 text-slate-500 text-xs font-mono">{item.productInfo?.sku}</td>
+                  <td className="px-4 py-3.5 text-right font-medium text-slate-700 text-sm">{item.totalQuantitySold}</td>
+                  <td className="px-4 py-3.5 text-right text-slate-600 text-sm">₹{(item.totalGST || 0).toLocaleString()}</td>
+                  <td className="px-4 py-3.5 text-right text-[#10B981] font-bold text-sm">₹{item.totalRevenue.toLocaleString()}</td>
+                </tr>
+              ))}
+              {filteredSalesReport.length === 0 && <tr><td colSpan="5" className="p-8 text-center text-sm font-medium text-slate-400">No sales data available</td></tr>}
+            </tbody>
+          </table>
+        </div>
       </div>
     </div>
-  );
+    );
+  };
+
+  const renderPurchases = () => {
+    const totalQty = filteredPurchaseReport.reduce((s, r) => s + Number(r.totalQuantityPurchased || 0), 0);
+    const totalSpent = filteredPurchaseReport.reduce((s, r) => s + Number(r.totalSpent || 0), 0);
+    const topPurchases = filteredPurchaseReport.slice(0, 8);
+    const purchaseChartOptions = {
+      chart: { type: 'bar', toolbar: { show: false }, fontFamily: 'Urbanist, sans-serif' },
+      colors: ['#F43F5E', '#FB923C', '#8B5CF6', '#3B82F6', '#14B8A6', '#F59E0B', '#EC4899', '#64748B'],
+      plotOptions: { bar: { horizontal: true, distributed: true, borderRadius: 6, barHeight: '28px' } },
+      legend: { show: false },
+      dataLabels: { enabled: true, formatter: v => `₹${Number(v || 0).toLocaleString()}`, style: { fontSize: '11px', colors: ['#fff'] } },
+      xaxis: { categories: topPurchases.map(i => (i.productInfo?.name || 'Item').slice(0, 18)), labels: { formatter: v => `₹${Number(v || 0).toLocaleString()}`, style: { fontSize: '11px', colors: '#64748B' } } },
+      yaxis: { labels: { style: { fontSize: '12px', fontWeight: 600, colors: '#334155' } } },
+      tooltip: { y: { formatter: v => `₹${Number(v || 0).toLocaleString()}` } },
+      grid: { borderColor: '#F1F5F9' }
+    };
+    const purchaseChartSeries = [{ name: 'Total Spent', data: topPurchases.map(i => Number(i.totalSpent || 0)) }];
+    const purchaseDonutOptions = {
+      chart: { type: 'donut', fontFamily: 'Urbanist, sans-serif' },
+      labels: topPurchases.map(i => (i.productInfo?.name || 'Item').slice(0, 18)),
+      colors: ['#F43F5E', '#FB923C', '#8B5CF6', '#3B82F6', '#14B8A6', '#F59E0B', '#EC4899', '#64748B'],
+      legend: { position: 'bottom', fontSize: '11px' },
+      dataLabels: { enabled: true, formatter: (val) => `${val.toFixed(0)}%` },
+      plotOptions: { pie: { donut: { size: '64%', labels: { show: true, total: { show: true, label: 'Spent', formatter: () => `₹${totalSpent.toLocaleString()}` } } } } },
+      tooltip: { y: { formatter: v => `₹${Number(v || 0).toLocaleString()}` } }
+    };
+    const purchaseDonutSeries = topPurchases.map(i => Number(i.totalSpent || 0));
+
+    return (
+    <div className="space-y-5">
+      <div className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden flex flex-col">
+        <div className="p-4 border-b border-slate-200 bg-white flex flex-wrap justify-between items-center gap-3">
+          <div>
+            <h2 className="font-bold text-base text-slate-800">Purchase Report</h2>
+            <p className="text-xs text-slate-500 mt-0.5">
+              {filteredPurchaseReport.length} products · {totalQty} units purchased · Total Spent <strong className="text-rose-600">₹{totalSpent.toLocaleString()}</strong>
+            </p>
+          </div>
+        </div>
+        {renderFilterToolbar(exportPurchases)}
+        {topPurchases.length > 0 && (
+          <div className="p-4 border-b border-slate-100 bg-white grid grid-cols-1 lg:grid-cols-12 gap-5 items-center">
+            <div className="lg:col-span-8">
+              <p className="text-xs font-bold uppercase tracking-wider text-slate-400 mb-2">Top Purchased Products (Spend)</p>
+              <Chart options={purchaseChartOptions} series={purchaseChartSeries} type="bar" height={Math.max(160, topPurchases.length * 44)} />
+            </div>
+            <div className="lg:col-span-4 border-t lg:border-t-0 lg:border-l border-slate-100 pt-4 lg:pt-0 lg:pl-4">
+              <p className="text-xs font-bold uppercase tracking-wider text-slate-400 mb-2">Spend Share</p>
+              <Chart options={purchaseDonutOptions} series={purchaseDonutSeries} type="donut" height={220} />
+            </div>
+          </div>
+        )}
+        <div className="overflow-x-auto">
+          <table className="w-full text-left border-collapse">
+            <thead>
+              <tr className="bg-slate-50/80 border-b border-slate-200 text-slate-600 text-xs font-semibold uppercase tracking-wider">
+                <th className="px-4 py-3.5">Product Name</th>
+                <th className="px-4 py-3.5">SKU</th>
+                <th className="px-4 py-3.5 text-right">Qty Purchased</th>
+                <th className="px-4 py-3.5 text-right">Total Spent</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100 text-sm">
+              {filteredPurchaseReport.map(item => (
+                <tr key={item._id} className="hover:bg-slate-50/60 transition-colors">
+                  <td className="px-4 py-3.5 font-semibold text-slate-800 text-sm">{item.productInfo?.name}</td>
+                  <td className="px-4 py-3.5 text-slate-500 text-xs font-mono">{item.productInfo?.sku}</td>
+                  <td className="px-4 py-3.5 text-right font-medium text-slate-700 text-sm">{item.totalQuantityPurchased}</td>
+                  <td className="px-4 py-3.5 text-right text-rose-600 font-bold text-sm">₹{item.totalSpent.toLocaleString()}</td>
+                </tr>
+              ))}
+              {filteredPurchaseReport.length === 0 && <tr><td colSpan="4" className="p-8 text-center text-sm font-medium text-slate-400">No purchase data available</td></tr>}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+    );
+  };
 
   const renderInventory = () => (
-    <div className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden flex flex-col">
-      <div className="p-4 border-b border-slate-200 bg-white flex justify-between items-center">
-        <h2 className="font-bold text-base text-slate-800">Inventory Status Report</h2>
-        <button onClick={exportInventory} className="text-xs font-semibold bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border border-emerald-200 px-3 py-1.5 rounded-lg transition-colors">Export CSV</button>
+    <div className="space-y-6">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        {[
+          ['Total Units', inventoryReport.summary.totalUnits.toLocaleString(), 'text-slate-700'],
+          ['Purchase Valuation', `₹${inventoryReport.summary.purchaseValuation.toLocaleString()}`, 'text-emerald-700'],
+          ['Selling Valuation', `₹${inventoryReport.summary.sellingValuation.toLocaleString()}`, 'text-blue-700'],
+          ['Warehouses', inventoryReport.summary.warehouseCount, 'text-indigo-700']
+        ].map(([label, value, colorClass]) => (
+          <div key={label} className="bg-white p-4 rounded-xl shadow-sm border border-slate-200">
+            <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">{label}</p>
+            <p className={`text-xl sm:text-2xl font-bold mt-2 ${colorClass}`}>{value}</p>
+          </div>
+        ))}
       </div>
-      <div className="overflow-x-auto">
-        <table className="w-full text-left border-collapse">
-          <thead>
-            <tr className="bg-slate-50/80 border-b border-slate-200 text-slate-600 text-xs font-semibold uppercase tracking-wider">
-              <th className="px-4 py-3.5">Product Name</th>
-              <th className="px-4 py-3.5">SKU</th>
-              <th className="px-4 py-3.5">Status</th>
-              <th className="px-4 py-3.5 text-right">Current Stock</th>
-              <th className="px-4 py-3.5 text-right">Purchase Price</th>
-              <th className="px-4 py-3.5 text-right">Selling Price</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-slate-100 text-sm">
-            {products.map(item => {
-              const isOut = item.currentStock === 0;
-              const isLow = item.currentStock > 0 && item.currentStock <= item.lowStockThreshold;
-              return (
-                <tr key={item._id} className="hover:bg-slate-50/60 transition-colors">
-                  <td className="px-4 py-3.5 font-semibold text-slate-800 text-sm">{item.name}</td>
-                  <td className="px-4 py-3.5 text-slate-500 text-xs font-mono">{item.sku}</td>
+
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <div className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+          <div className="p-4 border-b border-slate-200 flex justify-between items-center">
+            <h2 className="font-bold text-base text-slate-800">Warehouse Summary</h2>
+            <button onClick={exportInventory} className="text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 px-3 py-1.5 rounded-lg">Export CSV</button>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-sm">
+              <thead><tr className="bg-slate-50 text-xs uppercase tracking-wider text-slate-600"><th className="px-4 py-3">Warehouse</th><th className="px-4 py-3 text-right">Products</th><th className="px-4 py-3 text-right">Units</th></tr></thead>
+              <tbody className="divide-y divide-slate-100">
+                {inventoryReport.warehouseSummary.map(warehouse => (
+                  <tr key={warehouse._id}>
+                    <td className="px-4 py-3"><p className="font-semibold text-slate-800">{warehouse.name}</p><p className="text-xs text-slate-400 font-mono">{warehouse.code}</p></td>
+                    <td className="px-4 py-3 text-right">{warehouse.productCount}</td>
+                    <td className="px-4 py-3 text-right font-semibold text-slate-800">{warehouse.totalUnits.toLocaleString()}</td>
+                  </tr>
+                ))}
+                {inventoryReport.warehouseSummary.length === 0 && <tr><td colSpan="3" className="p-8 text-center text-slate-400">No warehouse data</td></tr>}
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+          <div className="p-4 border-b border-slate-200">
+            <h2 className="font-bold text-base text-slate-800">Expiry Risk</h2>
+          </div>
+          <div className="p-4 grid grid-cols-2 gap-3">
+            {[
+              ['Expired', inventoryReport.batchSummary.expired.length, 'border-rose-200 bg-rose-50/40', 'text-rose-700'],
+              ['0-30 Days', inventoryReport.batchSummary.expiring30.length, 'border-amber-200 bg-amber-50/40', 'text-amber-700'],
+              ['31-60 Days', inventoryReport.batchSummary.expiring60.length, 'border-blue-200 bg-blue-50/40', 'text-blue-700'],
+              ['61-90 Days', inventoryReport.batchSummary.expiring90.length, 'border-emerald-200 bg-emerald-50/40', 'text-emerald-700']
+            ].map(([label, value, cardClass, textClass]) => (
+              <div key={label} className={`border ${cardClass} rounded-lg p-3`}>
+                <p className={`text-xs font-semibold ${textClass}`}>{label}</p>
+                <p className={`text-xl font-bold mt-1 ${textClass}`}>{value}</p>
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      <div className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+        <div className="p-4 border-b border-slate-200">
+          <h2 className="font-bold text-base text-slate-800">Inventory Valuation &amp; Stock Status</h2>
+        </div>
+        <div className="overflow-x-auto">
+          <table className="w-full text-left border-collapse">
+            <thead>
+              <tr className="bg-slate-50/80 border-b border-slate-200 text-slate-600 text-xs font-semibold uppercase tracking-wider">
+                <th className="px-4 py-3.5">Product</th>
+                <th className="px-4 py-3.5">Status</th>
+                <th className="px-4 py-3.5 text-right">Stock</th>
+                <th className="px-4 py-3.5 text-right">Purchase Value</th>
+                <th className="px-4 py-3.5 text-right">Selling Value</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100 text-sm">
+              {inventoryReport.inventoryItems.map(item => (
+                <tr key={item._id} className="hover:bg-slate-50/60">
+                  <td className="px-4 py-3.5"><p className="font-semibold text-slate-800">{item.name}</p><p className="text-xs text-slate-400 font-mono">{item.sku}</p></td>
                   <td className="px-4 py-3.5">
-                    <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold ${isOut ? 'bg-rose-50 text-rose-700 border border-rose-200' : isLow ? 'bg-amber-50 text-amber-700 border border-amber-200' : 'bg-emerald-50 text-emerald-700 border border-emerald-200'}`}>
-                      {isOut ? 'Out of Stock' : isLow ? 'Low Stock' : 'In Stock'}
+                    <span className={`inline-flex px-2 py-0.5 rounded-full text-xs font-semibold ${item.status === 'out' ? 'bg-rose-50 text-rose-700 border border-rose-200' : item.status === 'low' ? 'bg-amber-50 text-amber-700 border border-amber-200' : 'bg-emerald-50 text-emerald-700 border border-emerald-200'}`}>
+                      {item.status === 'out' ? 'Out of Stock' : item.status === 'low' ? 'Low Stock' : 'In Stock'}
                     </span>
                   </td>
-                  <td className="px-4 py-3.5 text-right font-medium text-slate-800 text-sm">{item.currentStock}</td>
-                  <td className="px-4 py-3.5 text-right text-slate-600 text-sm">₹{item.purchasePrice}</td>
-                  <td className="px-4 py-3.5 text-right text-slate-900 font-semibold text-sm">₹{item.sellingPrice}</td>
+                  <td className="px-4 py-3.5 text-right font-semibold text-slate-800">{item.currentStock} {item.unit}</td>
+                  <td className="px-4 py-3.5 text-right text-slate-600">₹{item.purchaseValue.toLocaleString()}</td>
+                  <td className="px-4 py-3.5 text-right font-semibold text-slate-900">₹{item.sellingValue.toLocaleString()}</td>
                 </tr>
-              );
-            })}
-            {products.length === 0 && <tr><td colSpan="6" className="p-8 text-center text-sm font-medium text-slate-400">No inventory data available</td></tr>}
-          </tbody>
-        </table>
+              ))}
+              {inventoryReport.inventoryItems.length === 0 && <tr><td colSpan="5" className="p-8 text-center text-slate-400">No inventory data available</td></tr>}
+            </tbody>
+          </table>
+        </div>
       </div>
     </div>
   );

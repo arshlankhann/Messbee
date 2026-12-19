@@ -8,6 +8,7 @@ const purchaseSchema = new mongoose.Schema({
     index: true
   },
   supplier: { type: mongoose.Schema.Types.ObjectId, ref: 'Supplier', required: true },
+  warehouse: { type: mongoose.Schema.Types.ObjectId, ref: 'Warehouse' },
   invoiceNumber: { type: String, required: true },
   purchaseDate: { type: Date, required: true, default: Date.now },
   products: [{
@@ -20,6 +21,18 @@ const purchaseSchema = new mongoose.Schema({
   }],
   freight: { type: Number, default: 0 },
   grandTotal: { type: Number, required: true },
+  paidAmount: { type: Number, default: 0, min: 0 },
+  balanceAmount: { type: Number, default: 0, min: 0 },
+  paymentStatus: {
+    type: String,
+    enum: ['unpaid', 'partially_paid', 'paid'],
+    default: 'unpaid'
+  },
+  status: {
+    type: String,
+    enum: ['draft', 'posted', 'cancelled', 'partially_returned', 'returned'],
+    default: 'posted'
+  },
   notes: { type: String }
 }, { timestamps: true });
 

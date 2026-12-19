@@ -1,6 +1,5 @@
+const { postMovement, resolveWarehouse } = require('../services/stockMovement');
 const Purchase = require('../models/Purchase');
-const Product = require('../models/Product');
-const InventoryLog = require('../models/InventoryLog');
 const mongoose = require('mongoose');
 
 exports.getPurchases = async (req, res) => {
@@ -65,51 +64,37 @@ exports.createPurchase = async (req, res) => {
       throw new Error('At least one product is required in the purchase bill');
     }
 
-    // Auto-generate invoice number if not provided
+    // Auto-generate unique invoice number if not provided
     if (!req.body.invoiceNumber) {
-      const count = await Purchase.countDocuments({ tenantId });
-      req.body.invoiceNumber = `PUR-${new Date().getFullYear()}-${(count + 1).toString().padStart(4, '0')}`;
+      const year = new Date().getFullYear();
+      let seq = (await Purchase.countDocuments({ tenantId })) + 1;
+      let candidate = `PUR-${year}-${seq.toString().padStart(4, '0')}`;
+      while (await Purchase.exists({ tenantId, invoiceNumber: candidate }).session(session)) {
+        seq += 1;
+        candidate = `PUR-${year}-${seq.toString().padStart(4, '0')}`;
+      }
+      req.body.invoiceNumber = candidate;
     }
 
     // Create Purchase Bill
-    const purchase = await Purchase.create([req.body], { session });
-
-    // Update stock and create inventory logs
-    for (const item of req.body.products) {
-      const product = await Product.findOne({ _id: item.product, tenantId }).session(session);
-      
-      if (!product) {
-        throw new Error(`Product with ID ${item.product} not found`);
-      }
-
-      const previousStock = product.currentStock;
-      const newStock = previousStock + item.quantity;
-
-      // Update Product Stock
-      await Product.findByIdAndUpdate(
-        product._id,
-        { $inc: { currentStock: item.quantity } },
-        { session, new: true }
-      );
-
-      // Create Inventory Log
-      await InventoryLog.create([{
-        tenantId,
-        product: product._id,
-        type: 'purchase',
-        quantity: item.quantity,
-        previousStock,
-        newStock,
-        referenceId: purchase[0]._id,
-        referenceNumber: purchase[0].invoiceNumber,
-        notes: `Purchase Bill created from supplier ${req.body.supplier}`
-      }], { session });
+    req.body.paidAmount = req.body.paidAmount === undefined ? 0 : Number(req.body.paidAmount);
+    req.body.balanceAmount = Math.max(Number(req.body.grandTotal || 0) - req.body.paidAmount, 0);
+    req.body.paymentStatus = req.body.balanceAmount === 0 ? 'paid' : (req.body.paidAmount > 0 ? 'partially_paid' : 'unpaid');
+    const warehouse = await resolveWarehouse(tenantId, req.body.warehouse, session);
+    const [bill] = await Purchase.create([{ ...req.body, warehouse }], { session });
+    for (const item of bill.products) {
+      await postMovement(session, {
+        tenantId, warehouse, user: req.user._id, product: item.product,
+        type: 'purchase', delta: item.quantity,
+        referenceId: bill._id, referenceNumber: bill.invoiceNumber,
+        notes: 'Purchase bill ' + bill.invoiceNumber
+      });
     }
 
     await session.commitTransaction();
     session.endSession();
 
-    res.status(201).json({ success: true, data: purchase[0] });
+    res.status(201).json({ success: true, data: bill });
   } catch (error) {
     await session.abortTransaction();
     session.endSession();
